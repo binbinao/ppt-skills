@@ -54,6 +54,8 @@ disable-model-invocation: true
 
 - 每一页的 Claim 是一个可被反驳或记住的断言，不是话题。
 - 类型必须是 `/claim-first` 的 `SLIDE-FORMAT.md` 支持的类型之一。
+- 正文页要写清具体机制、指标、场景、案例或对比；不要把 slide plan 写成短句提纲。
+- `section`、`statement`、`quote`、`big_number` 等低密度页面合计不超过总页数的 10% 到 15%；不要用它们凑页数或时长。
 - 关键主张必须对应到证据、数据或 demo 来源。
 - 所有页的时间总和不超过 `BRIEF.md` 中的演讲时长。
 
@@ -72,6 +74,7 @@ disable-model-invocation: true
 - [ ] `/deck-review` 的 Brief/Spec 轴通过
 - [ ] `/deck-review` 的 Design/Standards 轴通过
 - [ ] 总时长与页数符合 BRIEF
+- [ ] 正文页包含具体机制、指标、场景或对比，不呈现为提纲，也没有大面积空白
 
 ## Out of Scope
 
@@ -83,6 +86,6 @@ disable-model-invocation: true
 
 </spec-template>
 
-4. **自检。** 写完后检查：有没有 TBD、未确认的假设、自相矛盾的页数或时长、没有证据的强 claim、超出支持能力的 slide 类型。直接修复这些问题。无法从已有信息解决的，列在 `Further Notes` 并明确告诉用户。
+4. **自检。** 写完后检查：有没有 TBD、未确认的假设、自相矛盾的页数或时长、没有证据的强 claim、超出支持能力的 slide 类型、只有短句提纲或大面积空白的正文页、用低密度页面凑时长的倾向。直接修复这些问题。无法从已有信息解决的，列在 `Further Notes` 并明确告诉用户。
 
 5. **停止。** 只产出 spec，不写 tickets，不写 slide 文件。向用户报告 spec 路径，简要说明任何风险，并建议下一步运行 `/to-slide-tickets`。

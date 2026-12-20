@@ -18,9 +18,10 @@ disable-model-invocation: true
 
 4. **逐页构建。** 对 ticket 中的每一张 slide，调用 Skill 工具并指定 `claim-first`，按 red-green 循环完成：
    - 先写 claim 与 slide 文件
+   - 按 spec 补齐具体机制、指标、场景或对比；如果 ticket 只有短句，先回看 spec 与 BRIEF，不要直接把短句清单写成成品
    - 运行 `deckkit check`
    - 运行 `deckkit render`
-   - 查看生成的 PNG，修复检查或视觉问题
+   - 查看生成的 PNG，修复检查、信息密度与视觉问题
 
 5. **补齐证据。** 如果 ticket 依赖的证据、数据或素材缺失，先指出缺口。可以由本轮补齐时，用可追溯来源补齐；不能补齐时，暂停并告诉用户缺少什么，不要把未经验证的内容写进页面。
 
@@ -32,4 +33,5 @@ disable-model-invocation: true
 
 - 不要在一个 session 中继续构建下一张 ticket，让下一个 ticket 从 fresh session 开始。
 - 不要绕过 `deckkit check`，也不要修改 `deck.yaml` 中的限制来让失败的检查通过。
+- 不要把正文页做成提纲或留下大面积空白；内容不够时补证据、改用高密度版式或合并页面，不要用低密度页面凑页数。
 - 完成标准：ticket 验收标准全部满足，`deckkit check` 退出码为 0，受影响页面已渲染并目检，`deck-review` 已完成。

@@ -22,7 +22,7 @@ Tickets 不是步骤清单，而是一个 **task graph**，包含 blocking relat
 
 3. **按 frontier 启动 implementer subagents。** 每个 subagent 使用全新 context window，负责一个 ready ticket：
    - 给它的 context pointers：spec 路径、ticket 路径、相关 research 与 assets、integration branch 名称。
-   - 明确告诉它调用 Skill 工具并指定 `claim-first`，按 ticket 构建 slide 文件，运行 `deckkit check` 与 `deckkit render`，查看 PNG 并修复问题。
+   - 明确告诉它调用 Skill 工具并指定 `claim-first`，按 ticket 构建 slide 文件，运行 `deckkit check` 与 `deckkit render`，查看 PNG 并修复问题；要求正文页写清具体机制、指标、场景或对比，不能只交短句提纲或大面积空白页面。
    - 明确它只能修改 ticket 指定的 slide 文件，避免并行冲突。
    - 如果工作区是 git repo，每个 implementer 在自己的 worktree 与 branch 上工作，开始时确认基于 integration branch。
    - 报告完成前，implementer 必须运行 `deckkit check` 并把 integration branch 的最新变化合入自己的 branch。
@@ -39,4 +39,5 @@ Tickets 不是步骤清单，而是一个 **task graph**，包含 blocking relat
 
 - subagents 不得调用 user-invoked skill，只使用 `claim-first`、`deck-review` 等 model-invoked skill 与 `deckkit` 命令。
 - 不要让多个 subagent 同时修改同一个 slide 文件或 `theme.yaml`。theme 或 layout 变更应当是一个显式 ticket，并在它完成后再处理依赖它的 tickets。
-- 完成标准：整个 spec 的 tickets 全部完成，`deckkit check` 退出码为 0，所有页面已渲染并目检，`deck-review` 已完成。
+- 正文页信息密度不足或出现大面积空白时，回到 spec 或 review 处理，不要直接交付。
+- 完成标准：整个 spec 的 tickets 全部完成，`deckkit check` 退出码为 0，所有页面已渲染并目检且无明显空白或提纲式页面，`deck-review` 已完成。

@@ -77,6 +77,8 @@ deckkit render
 - **Jargon Leak**：使用了 `GLOSSARY.md` 未定义、或与 canonical term 冲突的词。-> 改成术语表词汇，或更新术语表。
 - **Unpaced Deck**：页数或 notes 内容明显超出 `BRIEF.md` 的时长。-> 合并页面、删减内容或调整节奏。
 - **Note Drift**：speaker notes 与页面 claim 不一致，或只是把页面文字读一遍。-> 重写 notes，让它补充口播所需的 context 与过渡。
+- **Outline Page**：页面只有短句要点清单，缺少机制、指标、案例或对比，读起来像提纲而不是完整论证。-> 补充具体内容，改用表格、图表、双栏或密集要点；内容不够时合并页面或重写 claim。
+- **Empty Layout**：页面存在大面积空白，内容只使用了一部分版式区域，通常由内容过少、误用 section/statement 或空泛口号造成。-> 补齐实质内容或改用高密度版式，删除无信息量的页面。
 
 ### 5. 并行启动两个 subagents
 

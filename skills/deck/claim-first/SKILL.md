@@ -17,6 +17,7 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - **证据或视觉**：支撑 claim 的数据、图表、图片、demo 或结构化要点。
 - **Speaker notes**：这页口播的要点，帮助讲者把 claim 讲清楚。
 - **可检查的验收标准**：来自 ticket 与 spec。
+- **足够的信息密度**：正文要给出具体机制、指标、场景、案例或对比，而不是几个短句组成的提纲；留白用于层次，不用大片空白掩盖内容不足。
 
 检查通过 public seam 验证行为，而不是靠肉眼把所有细节看一遍：
 
@@ -42,6 +43,7 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - 图表与表格是否有标题、caption、单位与 source；图片是否有 caption 或 alt；表格是否过于拥挤
 - 图片是否变形、截断或分辨率不足
 - 每页是否只有一个主视觉，信息密度是否适合演讲时长
+- 页面是否有具体信息量，还是像提纲占位；是否存在大块未使用的空白
 - speaker notes 是否与页面 claim 一致，是否包含口播时真正需要说的 context
 
 ## 反模式
@@ -51,6 +53,8 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - **绕过检查.** 为了通过检查而删除 notes、关闭 `require_notes`、缩小字号、把超长内容塞进 notes 或改成图片。
 - **Horizontal slicing.** 先批量写所有文案，再批量做版式，最后统一补图。
 - **只修检查不修页面.** 修改 theme 让溢出消失，却没有解决内容过多这个根因。
+- **Outline Deck.** 正文页只列几个短句要点，没有机制、指标、场景或例子，读起来像大纲。应补齐实质内容，或改用表格、图表、双栏并合并页面。
+- **Empty Page.** 用 section、statement 或空洞口号页面凑页数与时长，造成大面积空白。删除无信息量的页面，把时间留给有证据与对比的内容。
 
 ## 完成标准
 

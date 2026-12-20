@@ -54,7 +54,7 @@ disable-model-invocation: true
 
 **Slide:** `slides/<NN>-<slug>.md`（`type: <slide type>`）
 
-**What to build:** 从听众视角说明这一页完成后能传达什么，包含必要的视觉、证据与 speaker notes 要点。
+**What to build:** 从听众视角说明这一页完成后能传达什么，包含必要的视觉、证据、具体机制/指标/场景与 speaker notes 要点；不要把“写几条短句”当作完成标准。
 
 **Blocked by:** 前置 ticket 的编号和标题，或 “无（可立即开始）”。
 
@@ -68,6 +68,7 @@ disable-model-invocation: true
 - [ ] `deckkit render` 生成该页 PNG，目检无溢出、截断或错位
 - [ ] speaker notes 与这一页的 claim 一致
 - [ ] 引用的证据或素材在 spec、research notes 或 `assets/` 中可追溯
+- [ ] 正文页包含具体机制、指标、场景或对比，不是短句提纲，也没有大面积空白
 
 </local-ticket-template>
 
