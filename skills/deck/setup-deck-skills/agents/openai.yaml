@@ -1,0 +1,5 @@
+interface:
+  display_name: "Setup Deck Skills"
+  short_description: "初始化 deck 工作区与渲染工具"
+policy:
+  allow_implicit_invocation: false

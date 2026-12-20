@@ -1,0 +1,5 @@
+interface:
+  display_name: "Grill with Brief"
+  short_description: "通过访谈把演示需求写进 BRIEF"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deck Triage"
+  short_description: "分拣 deck 请求、反馈与旧 deck 问题"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Rehearse"
+  short_description: "演示前检查时间、节奏与 Q&A"
+policy:
+  allow_implicit_invocation: false

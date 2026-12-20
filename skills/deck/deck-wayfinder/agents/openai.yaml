@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deck Wayfinder"
+  short_description: "把巨大模糊演示需求画成 decision map"
+policy:
+  allow_implicit_invocation: false

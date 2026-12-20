@@ -1,0 +1,3 @@
+interface:
+  display_name: "Claim First"
+  short_description: "用 red-green 循环构建单页 slide"

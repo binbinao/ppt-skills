@@ -1,0 +1,22 @@
+{
+  "name": "ppt-skills",
+  "owner": {
+    "name": "binbinao"
+  },
+  "description": "面向 PPT 写作的 agent skills 与声明式渲染工具链。",
+  "plugins": [
+    {
+      "name": "deck-skills",
+      "source": "./",
+      "description": "从 brief 到可交付 PPTX 的演示文稿工作流：grilling、deck spec、逐页 tickets、claim-first 渲染检查、双轴评审与 retro。",
+      "category": "productivity",
+      "keywords": [
+        "pptx",
+        "slides",
+        "presentation",
+        "skills",
+        "grilling"
+      ]
+    }
+  ]
+}

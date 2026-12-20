@@ -1,0 +1,5 @@
+interface:
+  display_name: "Build Deck Spec"
+  short_description: "按 task graph 并行构建整份 deck"
+policy:
+  allow_implicit_invocation: false

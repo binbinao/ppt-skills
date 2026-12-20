@@ -1,0 +1,3 @@
+interface:
+  display_name: "Deck Review"
+  short_description: "按 Brief/Spec 与 Design 双轴审查 deck"

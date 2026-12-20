@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deck Retro"
+  short_description: "回顾一次 deck session 并改进环境"
+policy:
+  allow_implicit_invocation: false

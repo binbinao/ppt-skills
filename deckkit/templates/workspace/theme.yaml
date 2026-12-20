@@ -1,0 +1,32 @@
+slide_size:
+  width: 13.333
+  height: 7.5
+
+colors:
+  background: "#FFFFFF"
+  surface: "#F5F7FA"
+  text: "#111827"
+  muted: "#4B5563"
+  accent: "#2563EB"
+  on_accent: "#FFFFFF"
+  series:
+    - "#2563EB"
+    - "#0EA5E9"
+    - "#F59E0B"
+    - "#10B981"
+    - "#8B5CF6"
+
+fonts:
+  heading: "PingFang SC"
+  body: "PingFang SC"
+
+sizes:
+  title: 34
+  subtitle: 18
+  section: 44
+  statement: 32
+  label: 24
+  body: 18
+  column: 16
+  small: 12
+  metric: 72

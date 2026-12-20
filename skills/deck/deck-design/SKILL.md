@@ -1,0 +1,43 @@
+---
+name: deck-design
+description: 为 deck 系统提供 deep-module 词汇与设计判断：theme token、layout primitive、slide 文件接口、renderer adapter 与 seam。适用于决定新增 slide 类型、调整 theme 或整理模板时。
+---
+
+# Deck 设计
+
+这是一份共享词汇 reference，不是要运行的 session。用于讨论 slide system 的 *shape*：如何用干净的 interface 承载更多行为，让内容作者和 agent 都不需要理解渲染细节。
+
+## 词汇映射
+
+| 概念 | 在这里指什么 |
+| --- | --- |
+| **Module** | `slides/*.md`、`theme.yaml`、`deckkit` 的 layout primitive、`deckkit check` 规则集 |
+| **Interface** | slide 文件的 frontmatter 与正文语法、`theme.yaml` token、`deckkit` CLI |
+| **Depth** | 一个简短声明式 slide 文件就能得到排版完整、可访问、可编辑的页面，不需要逐页 hacks |
+| **Seam** | 内容（`slides/*.md`）与渲染（`deckkit/`）之间的边界；检查器也挂在这条 seam 上 |
+| **Adapter** | 渲染后端或品牌模板适配层，例如 `python-pptx` 渲染器、未来的其他导出器 |
+| **Leverage** | 改一个 theme token 或一个 layout primitive，整套 deck 一起更新 |
+| **Locality** | 改一页内容只动一个 slide 文件；改全 deck 视觉只动 theme |
+
+## 设计判断
+
+- **先加 token，再加 primitive，最后才加 slide 类型。** 一次性的需求优先用现有类型与 notes 解决；多个页面重复出现同一种需求时，才考虑新增 token 或 layout primitive；只有语义稳定的新页面形态才新增 slide 类型。
+- **保持 interface 浅。** 内容作者只应填 `type`、`title`、`claim`、`notes` 和类型特定字段，不应该在 slide 文件里写像素坐标、颜色或字体。
+- **把行为放进 module。** 溢出估算、对比度校验、notes 要求应放在 `deckkit check`，不要靠在每个 ticket 里重复提醒。
+- **Adapter 隔离渲染细节。** 品牌模板或渲染引擎差异应落在 adapter 或 theme，不污染 slide 内容。
+- **检查与渲染共享几何。** 估算溢出与真实渲染区域必须使用同一套参数，避免检查通过但页面仍溢出。
+
+## 常见坏味道
+
+- **Shallow slide type**：新增类型只包装一个很小的字段差异，却增加了格式与测试负担。
+- **Leaky token**：在 slide 文件里硬编码颜色、字号或间距，绕过 `theme.yaml`。
+- **Check duplication**：在多个 skill 里重复描述同一个确定性规则，而不是指向 `deckkit check`。
+- **One-off layout**：每个页面都手工调整间距或文本框，说明缺少 layout primitive。
+- **Speculative abstraction**：为尚未出现的品牌模板提前抽象 adapters，却没有真实第二个 adapter 验证。
+
+## 与流程的关系
+
+- `/claim-first` 用它判断如何修改页面；
+- `/deck-review` 用它解释版式漂移；
+- `/improve-deck-system` 用它寻找 deepening opportunities；
+- 修改 `deckkit/` 的接口或新增 slide 类型时，同步更新 `claim-first/SLIDE-FORMAT.md` 与测试。

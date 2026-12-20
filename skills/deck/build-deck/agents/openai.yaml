@@ -1,0 +1,5 @@
+interface:
+  display_name: "Build Deck"
+  short_description: "按 ticket 构建并验证页面"
+policy:
+  allow_implicit_invocation: false

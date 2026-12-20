@@ -1,0 +1,8 @@
+name: sample-deck
+title: 示例演示
+author: 你的名字
+duration_min: 10
+max_slides: 20
+require_notes: true
+output_dir: dist
+min_font_pt: 12

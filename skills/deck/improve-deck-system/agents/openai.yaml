@@ -1,0 +1,5 @@
+interface:
+  display_name: "Improve Deck System"
+  short_description: "寻找 deck 系统的深化机会"
+policy:
+  allow_implicit_invocation: false

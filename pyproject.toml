@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deckkit"
+version = "0.1.0"
+description = "声明式 PPT 工作区的确定性检查、构建与预览工具"
+requires-python = ">=3.10"
+dependencies = [
+  "python-pptx>=1.0",
+  "PyYAML>=6.0",
+  "Pillow>=10.0",
+]
+
+[project.scripts]
+deckkit = "deckkit.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["deckkit*"]
+
+[tool.setuptools.package-data]
+deckkit = [
+  "templates/workspace/*",
+  "templates/workspace/slides/*",
+  "templates/workspace/.gitignore",
+  "templates/workspace/assets/.gitkeep",
+  "templates/workspace/docs/adr/.gitkeep",
+  "templates/workspace/.scratch/.gitkeep",
+]

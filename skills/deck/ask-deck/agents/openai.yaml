@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ask Deck"
+  short_description: "不知道下一步用哪个 PPT 技能时问我"
+policy:
+  allow_implicit_invocation: false

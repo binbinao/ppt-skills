@@ -1,0 +1,34 @@
+# 仓库规则
+
+本仓库是一组面向演示文稿（PPTX）写作的 agent skills 与配套渲染工具 `deckkit`，借鉴 [`mattpocock/skills`](https://github.com/mattpocock/skills) 的小、可组合、stateful workspace 设计。
+
+## Skills 组织
+
+Skills 按 bucket folder 组织在 `skills/` 下：
+
+- `deck/`：演示文稿主流程、入口匝道与词汇层
+- `productivity/`：跨领域的通用工作流工具，复用自 mattpocock-skills 的中文版
+- `misc/`：保留但很少使用的工具，例如 git guardrails 与 CI 接入
+
+`deck/`、`productivity/`、`misc/` 中的每个 skill 都必须在顶层 `README.md` 中有引用，并在 `.claude-plugin/plugin.json` 中有条目。顶层 `README.md` 中的每个 skill 条目都必须把 skill 名称链接到对应的 `SKILL.md`。
+
+每个 bucket folder 都有一个 `README.md`，列出该 bucket 中的所有 skills，并给出一行描述；skill 名称需要链接到对应的 `SKILL.md`。Bucket `README.md` 和顶层 `README.md` 都按 **User-invoked** 与 **Model-invoked** 分组。
+
+每个 `SKILL.md` 要么是 user-invoked（frontmatter 中设置 `disable-model-invocation: true`，并在 `agents/openai.yaml` 中设置 `policy.allow_implicit_invocation: false`），要么是 model-invoked。完整定义见 [docs/invocation.md](./docs/invocation.md)。
+
+本仓库也是一个单 plugin 的 marketplace：`.claude-plugin/marketplace.json` 列出唯一的 `deck-skills` plugin。修改 `.claude-plugin/plugin.json` 或 marketplace manifest 后，运行 `claude plugin validate . --strict`。
+
+## deckkit 与工作区
+
+- `deckkit/` 是渲染、检查与预览工具，入口为 `python3 -m deckkit` 或安装后的 `deckkit`。
+- 用户 deck 工作区由 `deckkit init <dir>` 从 `deckkit/templates/workspace/` 初始化，与 skills 仓库分离。
+- 新增或修改 slide 类型、检查规则、CLI 行为时，同步更新 `skills/deck/claim-first/SLIDE-FORMAT.md` 与 `tests/`。
+- 测试命令：`python3 -m unittest discover -s tests -t .`
+
+## 写作约定
+
+- 文档使用简体中文；命令、代码标识符、文件路径与配置值保持原样。
+- 行文不使用破折号，包括中文破折号与英文 em-dash，改用逗号、冒号、分号、括号或拆句。
+- 派发 subagent 的 skill 必须明确要求使用全新的 context window 启动它，避免继承父对话上下文。
+- 共享 reference docs 存放在拥有它的 skill 内，其他 skills 通过 `/skill` 风格的 prose invocation 触达，不使用深层 `../` 交叉引用。
+- `claim-first/SLIDE-FORMAT.md` 是 slide 文件格式的 single source of truth。

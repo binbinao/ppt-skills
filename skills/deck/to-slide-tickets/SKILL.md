@@ -1,0 +1,76 @@
+---
+name: to-slide-tickets
+description: 把 deck spec、计划或当前对话拆成可独立构建和验证的逐页任务，标明 blockers，并写入本地 issues 目录。
+disable-model-invocation: true
+---
+
+# 拆成逐页任务
+
+把 deck spec 或当前对话拆成一组 **slide tickets**。每个 ticket 是一个可独立构建和验证的垂直切片，并标明开始之前必须完成的前置任务。
+
+## 流程
+
+1. **收集上下文。** 读取 `.scratch/<slug>/spec.md`、`BRIEF.md`、`GLOSSARY.md`、`DESIGN.md` 和 `theme.yaml`。如果 spec 不存在，先建议用户运行 `/to-deck-spec`。如果用户直接传入计划，完整阅读它。
+
+2. **探索工作区（可选）。** 查看现有 `slides/` 与 `assets/`，避免 ticket 重复已有工作或遗漏素材依赖。使用项目术语表和 ADR 中的词汇。
+
+3. **起草垂直切片。** 把工作拆成 slide-level 垂直切片：
+
+<vertical-slice-rules>
+
+- 一个 ticket 交付一张完整 slide，或一组共享同一个 claim、总时长不超过 2 分钟的紧密序列
+- 每个 ticket 都包含内容、claim、speaker notes、所需素材与验证方式，完成后可以独立渲染和目检
+- 不要按技术图层拆任务（例如先写全部文字、再统一做版式、最后补图）
+- 依赖关系只记录真正会阻止开始的 ticket，例如 design token 初始化、research 产出、图片或数据素材、前置页面提供的叙事上下文
+- 需要先补的证据或素材排在消费它的页面之前
+
+</vertical-slice-rules>
+
+为每个 ticket 标明 **blockers**。没有 blockers 的 ticket 可以立即开始。
+
+4. **向用户快速确认。** 把建议的拆分列成编号清单。每项包含：
+
+- **标题**：简短描述性名称
+- **Slide**：页号、文件名与 slide 类型
+- **Claim**：这一页要让听众记住的断言
+- **Blocked by**：前置 ticket（如有）
+- **交付结果**：完成后能看到或验证什么
+
+询问用户：
+
+- 粒度是否合适，太粗还是太细？
+- blockers 是否正确，每项是否只依赖真正会阻止它开始的 ticket？
+- 是否应该合并或拆分 ticket？
+
+根据反馈调整，直到用户批准。
+
+5. **写入 tickets。** 在 `.scratch/<slug>/issues/` 下每个 ticket 一个文件，按依赖顺序从 `01` 编号，blockers 优先。使用下面的模板。
+
+<local-ticket-template>
+
+# <NN>: <Ticket title>
+
+**Claim:** <这一页要让听众记住或相信的断言>
+
+**Slide:** `slides/<NN>-<slug>.md`（`type: <slide type>`）
+
+**What to build:** 从听众视角说明这一页完成后能传达什么，包含必要的视觉、证据与 speaker notes 要点。
+
+**Blocked by:** 前置 ticket 的编号和标题，或 “无（可立即开始）”。
+
+**Status:** ready-for-agent
+
+验收标准：
+
+- [ ] frontmatter 含 `type`、`title`、`claim`、`notes`（标题、章节、结语页按格式要求）
+- [ ] 正文符合 `/claim-first` 的 `SLIDE-FORMAT.md`
+- [ ] `deckkit check` 退出码为 0
+- [ ] `deckkit render` 生成该页 PNG，目检无溢出、截断或错位
+- [ ] speaker notes 与这一页的 claim 一致
+- [ ] 引用的证据或素材在 spec、research notes 或 `assets/` 中可追溯
+
+</local-ticket-template>
+
+如果用户配置了真实 issue tracker，把每个 ticket 发布为 issue，并用原生依赖或 `Blocked by` 记录依赖。发布顺序保持 blockers 优先。本步骤只发布 tickets，不开始构建。
+
+不要修改父 spec。完成标准：用户批准拆分，ticket 文件已写入，且每个 ticket 都包含 claim、slide 类型与验收标准。

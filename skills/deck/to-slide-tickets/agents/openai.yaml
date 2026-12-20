@@ -1,0 +1,5 @@
+interface:
+  display_name: "To Slide Tickets"
+  short_description: "把 deck spec 拆成逐页任务"
+policy:
+  allow_implicit_invocation: false

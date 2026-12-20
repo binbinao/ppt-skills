@@ -1,0 +1,3 @@
+interface:
+  display_name: "Setup Deck Checks"
+  short_description: "把 deckkit 检查接入 hook 或 CI"

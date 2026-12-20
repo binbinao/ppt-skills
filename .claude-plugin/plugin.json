@@ -1,0 +1,51 @@
+{
+  "name": "deck-skills",
+  "version": "0.1.0",
+  "description": "面向真实演示文稿写作的 agent skills：持续追问、deck spec、逐页 tickets、claim-first 渲染检查、双轴视觉评审与 retro。配套 deckkit 把 Markdown slide 构建为可编辑 PPTX。",
+  "author": {
+    "name": "binbinao"
+  },
+  "license": "MIT",
+  "keywords": [
+    "pptx",
+    "slides",
+    "presentation",
+    "skills",
+    "deck",
+    "grilling",
+    "deck-review"
+  ],
+  "skills": [
+    "./skills/deck/ask-deck",
+    "./skills/deck/build-deck",
+    "./skills/deck/build-deck-spec",
+    "./skills/deck/claim-first",
+    "./skills/deck/deck-design",
+    "./skills/deck/deck-package",
+    "./skills/deck/deck-retro",
+    "./skills/deck/deck-review",
+    "./skills/deck/deck-triage",
+    "./skills/deck/deck-wayfinder",
+    "./skills/deck/diagnosing-decks",
+    "./skills/deck/grill-with-brief",
+    "./skills/deck/improve-deck-system",
+    "./skills/deck/narrative-modeling",
+    "./skills/deck/rehearse",
+    "./skills/deck/research",
+    "./skills/deck/setup-deck-skills",
+    "./skills/deck/source-visuals",
+    "./skills/deck/storyboard",
+    "./skills/deck/to-deck-spec",
+    "./skills/deck/to-slide-tickets",
+    "./skills/productivity/grill-me",
+    "./skills/productivity/grilling",
+    "./skills/productivity/handoff",
+    "./skills/productivity/teach",
+    "./skills/productivity/to-questionnaire",
+    "./skills/productivity/wait-what",
+    "./skills/productivity/wizard",
+    "./skills/productivity/writing-for-agents",
+    "./skills/misc/git-guardrails-claude-code",
+    "./skills/misc/setup-deck-checks"
+  ]
+}

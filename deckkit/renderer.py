@@ -1,0 +1,610 @@
+"""把 slides/*.md 渲染为可编辑的 .pptx。"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from lxml import etree
+from PIL import Image
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.dml.color import RGBColor
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Inches, Pt
+
+from .layout import Geometry
+from .model import Slide, Workspace, load_slides, parse_bullets, parse_chart_data, parse_sections, parse_table
+
+
+@dataclass
+class BuildResult:
+    path: Path
+    slide_count: int
+
+
+def _rgb(value: str) -> RGBColor:
+    raw = value.strip().lstrip("#")
+    if len(raw) == 3:
+        raw = "".join(ch * 2 for ch in raw)
+    return RGBColor(int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16))
+
+
+def _set_font(run, name: str, size: float, color: RGBColor, *, bold: bool = False, italic: bool = False) -> None:
+    run.font.name = name
+    run.font.size = Pt(size)
+    run.font.bold = bold
+    run.font.italic = italic
+    run.font.color.rgb = color
+    rpr = run._r.get_or_add_rPr()
+    latin = rpr.find(qn("a:latin"))
+    ea = rpr.find(qn("a:ea"))
+    if ea is None:
+        ea = etree.SubElement(rpr, qn("a:ea"))
+    ea.set("typeface", name)
+    if latin is not None:
+        latin.addnext(ea)
+
+
+def _add_text(
+    slide,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    text: str,
+    *,
+    font_name: str,
+    size: float,
+    color: RGBColor,
+    bold: bool = False,
+    italic: bool = False,
+    align=PP_ALIGN.LEFT,
+    anchor=MSO_ANCHOR.TOP,
+    line_spacing: float = 1.15,
+    space_after: float = 0,
+):
+    box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
+    frame = box.text_frame
+    frame.word_wrap = True
+    frame.vertical_anchor = anchor
+    frame.margin_left = frame.margin_right = 0
+    frame.margin_top = frame.margin_bottom = 0
+    lines = text.split("\n") if text else [""]
+    for i, line in enumerate(lines):
+        paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
+        paragraph.alignment = align
+        paragraph.line_spacing = line_spacing
+        if space_after:
+            paragraph.space_after = Pt(space_after)
+        run = paragraph.add_run()
+        run.text = line
+        _set_font(run, font_name, size, color, bold=bold, italic=italic)
+    return box
+
+
+def _add_rect(slide, left: float, top: float, width: float, height: float, color: RGBColor):
+    shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(height))
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = color
+    shape.line.fill.background()
+    try:
+        shape.shadow.inherit = False
+    except Exception:
+        pass
+    return shape
+
+
+def _add_bullets(
+    slide,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    items: list[tuple[int, str]],
+    *,
+    font_name: str,
+    size: float,
+    color: RGBColor,
+):
+    box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
+    frame = box.text_frame
+    frame.word_wrap = True
+    frame.margin_left = frame.margin_right = 0
+    frame.margin_top = frame.margin_bottom = 0
+    frame.vertical_anchor = MSO_ANCHOR.TOP
+    for i, (level, text) in enumerate(items):
+        paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
+        paragraph.line_spacing = 1.15
+        paragraph.space_after = Pt(8 if level == 0 else 4)
+        ppr = paragraph._p.get_or_add_pPr()
+        ppr.set("marL", str(int(Inches(0.35 * min(level, 1)))))
+        ppr.set("indent", str(int(-Inches(0.25))))
+        run = paragraph.add_run()
+        prefix = "• " if level == 0 else "– "
+        run.text = prefix + text
+        _set_font(run, font_name, max(size - 2 * min(level, 1), 12.0), color, bold=False)
+    return box
+
+
+def _add_table(slide, rows: list[list[str]], left: float, top: float, width: float, height: float, workspace: Workspace):
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    shape = slide.shapes.add_table(
+        len(rows), len(rows[0]), Inches(left), Inches(top), Inches(width), Inches(height)
+    )
+    table = shape.table
+    col_width = width / len(rows[0])
+    row_height = min(0.55, height / max(len(rows), 1))
+    for col in table.columns:
+        col.width = Inches(col_width)
+    for r, row in enumerate(rows):
+        table.rows[r].height = Inches(min(0.5, row_height) if r == 0 else row_height)
+        for c, value in enumerate(row):
+            cell = table.cell(r, c)
+            cell.margin_left = cell.margin_right = Inches(0.08)
+            cell.margin_top = cell.margin_bottom = Inches(0.04)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.fill.solid()
+            if r == 0:
+                cell.fill.fore_color.rgb = _rgb(colors["accent"])
+                fg = _rgb(colors["on_accent"])
+                bold = True
+            else:
+                fill = colors["background"] if r % 2 == 0 else colors["surface"]
+                cell.fill.fore_color.rgb = _rgb(fill)
+                fg = _rgb(colors["text"])
+                bold = False
+            frame = cell.text_frame
+            frame.word_wrap = True
+            paragraph = frame.paragraphs[0]
+            paragraph.alignment = PP_ALIGN.LEFT
+            run = paragraph.add_run()
+            run.text = value
+            _set_font(run, fonts["body"], float(sizes["column"]), fg, bold=bold)
+    return shape
+
+
+def _add_chart(slide, data: Slide, left: float, top: float, width: float, height: float, workspace: Workspace):
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    categories, series_data = parse_chart_data(data.body)
+    chart_data = CategoryChartData()
+    chart_data.categories = categories
+    for name, values in series_data:
+        chart_data.add_series(name, values)
+    kind = str(data.value("chart", "bar"))
+    chart_type = XL_CHART_TYPE.COLUMN_CLUSTERED if kind == "bar" else XL_CHART_TYPE.LINE_MARKERS
+    graphic = slide.shapes.add_chart(
+        chart_type, Inches(left), Inches(top), Inches(width), Inches(height), chart_data
+    )
+    chart = graphic.chart
+    chart.has_title = False
+    chart.has_legend = len(series_data) > 1
+    if chart.has_legend:
+        chart.legend.include_in_layout = False
+        chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+        chart.legend.font.size = Pt(float(sizes["small"]))
+    chart.font.size = Pt(float(sizes["small"]))
+    chart.font.name = fonts["body"]
+    palette = colors.get("series") or [colors["accent"]]
+    for index, series in enumerate(chart.series):
+        color = _rgb(palette[index % len(palette)])
+        if kind == "bar":
+            series.format.fill.solid()
+            series.format.fill.fore_color.rgb = color
+        else:
+            series.format.line.color.rgb = color
+            series.format.line.width = Pt(2.5)
+    return graphic
+
+
+def _add_header(slide, title: str, geometry: Geometry, workspace: Workspace) -> None:
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    _add_rect(slide, geometry.margin_x, 0.4, 0.6, 0.06, _rgb(colors["accent"]))
+    _add_text(
+        slide,
+        geometry.margin_x,
+        geometry.title_top,
+        geometry.content_w,
+        geometry.title_h,
+        title,
+        font_name=fonts["heading"],
+        size=float(sizes["title"]),
+        color=_rgb(colors["text"]),
+        bold=True,
+        anchor=MSO_ANCHOR.BOTTOM,
+        line_spacing=1.05,
+    )
+
+
+def _add_footer(slide, index: int, total: int, geometry: Geometry, workspace: Workspace) -> None:
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    deck_title = workspace.config.title or workspace.config.name
+    _add_text(
+        slide,
+        geometry.margin_x,
+        geometry.footer_y,
+        geometry.content_w * 0.78,
+        0.3,
+        deck_title,
+        font_name=fonts["body"],
+        size=float(sizes["small"]),
+        color=_rgb(colors["muted"]),
+    )
+    _add_text(
+        slide,
+        geometry.margin_x + geometry.content_w * 0.78,
+        geometry.footer_y,
+        geometry.content_w * 0.22,
+        0.3,
+        f"{index + 1} / {total}",
+        font_name=fonts["body"],
+        size=float(sizes["small"]),
+        color=_rgb(colors["muted"]),
+        align=PP_ALIGN.RIGHT,
+    )
+
+
+def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace, geometry: Geometry) -> None:
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    text_color = _rgb(colors["text"])
+    muted = _rgb(colors["muted"])
+    accent = _rgb(colors["accent"])
+
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = _rgb(colors["background"])
+
+    kind = data.type
+    if kind == "title":
+        _add_rect(slide, 0, 0, 0.18, geometry.slide_h, accent)
+        _add_text(
+            slide,
+            geometry.margin_x + 0.2,
+            2.0,
+            geometry.content_w - 0.2,
+            1.9,
+            data.title,
+            font_name=fonts["heading"],
+            size=float(sizes["section"]),
+            color=text_color,
+            bold=True,
+            anchor=MSO_ANCHOR.BOTTOM,
+            line_spacing=1.05,
+        )
+        subtitle = data.subtitle or workspace.config.title
+        if subtitle:
+            _add_text(
+                slide,
+                geometry.margin_x + 0.2,
+                4.1,
+                geometry.content_w - 0.2,
+                0.9,
+                subtitle,
+                font_name=fonts["body"],
+                size=float(sizes["subtitle"]),
+                color=muted,
+            )
+        meta_line = " · ".join(part for part in (workspace.config.author, f"{workspace.config.duration_min} 分钟" if workspace.config.duration_min else "") if part)
+        if meta_line:
+            _add_text(
+                slide,
+                geometry.margin_x + 0.2,
+                geometry.footer_y,
+                geometry.content_w - 0.2,
+                0.3,
+                meta_line,
+                font_name=fonts["body"],
+                size=float(sizes["small"]),
+                color=muted,
+            )
+
+    elif kind == "section":
+        _add_rect(slide, geometry.margin_x, geometry.title_top + 0.25, 1.0, 0.1, accent)
+        _add_text(
+            slide,
+            geometry.margin_x,
+            geometry.title_top + 0.5,
+            geometry.content_w,
+            1.6,
+            data.title,
+            font_name=fonts["heading"],
+            size=float(sizes["section"]),
+            color=text_color,
+            bold=True,
+            line_spacing=1.05,
+        )
+        if data.subtitle:
+            _add_text(
+                slide,
+                geometry.margin_x,
+                geometry.title_top + 2.1,
+                geometry.content_w,
+                0.8,
+                data.subtitle,
+                font_name=fonts["body"],
+                size=float(sizes["subtitle"]),
+                color=muted,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "bullets":
+        _add_header(slide, data.title, geometry, workspace)
+        _add_bullets(
+            slide,
+            geometry.margin_x,
+            geometry.content_top,
+            geometry.content_w,
+            geometry.content_h,
+            parse_bullets(data.body),
+            font_name=fonts["body"],
+            size=float(sizes["body"]),
+            color=text_color,
+        )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "statement":
+        _add_header(slide, data.title, geometry, workspace)
+        _add_text(
+            slide,
+            geometry.margin_x,
+            2.4,
+            geometry.content_w,
+            2.6,
+            data.title,
+            font_name=fonts["heading"],
+            size=float(sizes["statement"]),
+            color=text_color,
+            bold=True,
+            align=PP_ALIGN.CENTER,
+            anchor=MSO_ANCHOR.MIDDLE,
+            line_spacing=1.2,
+        )
+        if data.body:
+            _add_text(
+                slide,
+                geometry.margin_x,
+                5.3,
+                geometry.content_w,
+                1.2,
+                data.body,
+                font_name=fonts["body"],
+                size=float(sizes["body"]),
+                color=muted,
+                align=PP_ALIGN.CENTER,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "big_number":
+        _add_header(slide, data.title or str(data.value("label")), geometry, workspace)
+        _add_text(
+            slide,
+            geometry.margin_x,
+            1.9,
+            geometry.content_w,
+            1.7,
+            str(data.value("value")),
+            font_name=fonts["heading"],
+            size=float(sizes["metric"]),
+            color=accent,
+            bold=True,
+            anchor=MSO_ANCHOR.BOTTOM,
+        )
+        _add_text(
+            slide,
+            geometry.margin_x,
+            3.75,
+            geometry.content_w,
+            0.9,
+            str(data.value("label") or data.title),
+            font_name=fonts["heading"],
+            size=float(sizes["label"]),
+            color=text_color,
+            bold=True,
+        )
+        if data.body:
+            _add_text(
+                slide,
+                geometry.margin_x,
+                4.8,
+                geometry.content_w,
+                1.4,
+                data.body,
+                font_name=fonts["body"],
+                size=float(sizes["body"]),
+                color=muted,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "quote":
+        _add_header(slide, data.title or "引述", geometry, workspace)
+        _add_rect(slide, geometry.margin_x, 2.1, 0.08, 3.0, accent)
+        quote_text = str(data.value("quote") or data.title)
+        _add_text(
+            slide,
+            geometry.margin_x + 0.4,
+            2.0,
+            geometry.content_w - 0.4,
+            3.2,
+            quote_text,
+            font_name=fonts["heading"],
+            size=float(sizes["statement"]),
+            color=text_color,
+            line_spacing=1.3,
+        )
+        attribution = str(data.value("attribution", "") or "")
+        if attribution:
+            _add_text(
+                slide,
+                geometry.margin_x + 0.4,
+                5.4,
+                geometry.content_w - 0.4,
+                0.5,
+                f"- {attribution}",
+                font_name=fonts["body"],
+                size=float(sizes["body"]),
+                color=muted,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "two_column":
+        _add_header(slide, data.title, geometry, workspace)
+        sections = parse_sections(data.body)
+        for i, (heading, body) in enumerate(sections):
+            x = geometry.margin_x + i * (geometry.column_w + geometry.column_gap)
+            _add_text(
+                slide,
+                x,
+                geometry.content_top,
+                geometry.column_w,
+                0.55,
+                heading,
+                font_name=fonts["heading"],
+                size=float(sizes["subtitle"]),
+                color=accent,
+                bold=True,
+            )
+            _add_bullets(
+                slide,
+                x,
+                geometry.content_top + 0.65,
+                geometry.column_w,
+                geometry.content_h - 0.65,
+                parse_bullets(body),
+                font_name=fonts["body"],
+                size=float(sizes["column"]),
+                color=text_color,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "table":
+        _add_header(slide, data.title, geometry, workspace)
+        _add_table(
+            slide,
+            parse_table(data.body),
+            geometry.margin_x,
+            geometry.content_top,
+            geometry.content_w,
+            geometry.content_h,
+            workspace,
+        )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "image":
+        if data.title:
+            _add_header(slide, data.title, geometry, workspace)
+        image_path = Path(str(data.value("image")))
+        if not image_path.is_absolute():
+            image_path = workspace.root / image_path
+        with Image.open(image_path) as image:
+            pixel_w, pixel_h = image.size
+        caption = str(data.value("caption", "") or "")
+        top = geometry.content_top if data.title else 0.7
+        max_h = (geometry.footer_y - 0.15) - top - (0.45 if caption else 0.0)
+        scale = min(geometry.content_w / pixel_w, max_h / pixel_h)
+        width = pixel_w * scale
+        height = pixel_h * scale
+        left = geometry.margin_x + (geometry.content_w - width) / 2
+        image_top = top + (max_h - height) / 2
+        slide.shapes.add_picture(str(image_path), Inches(left), Inches(image_top), Inches(width), Inches(height))
+        if caption:
+            _add_text(
+                slide,
+                geometry.margin_x,
+                geometry.footer_y - 0.5,
+                geometry.content_w,
+                0.35,
+                caption,
+                font_name=fonts["body"],
+                size=float(sizes["small"]),
+                color=muted,
+                align=PP_ALIGN.CENTER,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "chart":
+        _add_header(slide, data.title, geometry, workspace)
+        _add_chart(
+            slide,
+            data,
+            geometry.margin_x,
+            geometry.content_top,
+            geometry.content_w,
+            geometry.content_h,
+            workspace,
+        )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "closing":
+        _add_rect(slide, geometry.margin_x, 2.3, 1.0, 0.1, accent)
+        _add_text(
+            slide,
+            geometry.margin_x,
+            2.55,
+            geometry.content_w,
+            1.8,
+            data.title,
+            font_name=fonts["heading"],
+            size=float(sizes["section"]),
+            color=text_color,
+            bold=True,
+            line_spacing=1.1,
+        )
+        if data.body:
+            _add_text(
+                slide,
+                geometry.margin_x,
+                4.5,
+                geometry.content_w,
+                1.4,
+                data.body,
+                font_name=fonts["body"],
+                size=float(sizes["subtitle"]),
+                color=muted,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    if data.notes:
+        slide.notes_slide.notes_text_frame.text = data.notes
+
+
+def build_deck(workspace: Workspace) -> BuildResult:
+    slides = load_slides(workspace)
+    prs = Presentation()
+    size = workspace.theme.get("slide_size", {})
+    geometry = Geometry(
+        slide_w=float(size.get("width", 13.333)),
+        slide_h=float(size.get("height", 7.5)),
+    )
+    prs.slide_width = Inches(geometry.slide_w)
+    prs.slide_height = Inches(geometry.slide_h)
+    total = len(slides)
+    for index, data in enumerate(slides):
+        _render_slide(prs, data, index, total, workspace, geometry)
+
+    out_dir = workspace.root / workspace.config.output_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = re.sub(r"[^\w.-]+", "-", workspace.config.name).strip("-") or "deck"
+    out_path = out_dir / f"{safe_name}.pptx"
+    prs.save(out_path)
+    return BuildResult(path=out_path, slide_count=total)
