@@ -18,8 +18,25 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from .layout import Geometry
-from .model import Slide, Workspace, load_slides, parse_bullets, parse_chart_data, parse_sections, parse_table
+from .layout import (
+    Geometry,
+    VISUAL_FOOTER_GAP,
+    TableLayout,
+    estimate_table_layout,
+    visual_footer_height,
+    visual_footer_text,
+)
+from .model import (
+    ChartData,
+    Slide,
+    Workspace,
+    load_slides,
+    parse_bullets,
+    parse_chart_data_spec,
+    parse_sections,
+    parse_table_with_alignment,
+    table_font_size,
+)
 
 
 @dataclass
@@ -111,6 +128,7 @@ def _add_bullets(
     font_name: str,
     size: float,
     color: RGBColor,
+    min_font_pt: float = 12.0,
 ):
     box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
     frame = box.text_frame
@@ -128,25 +146,37 @@ def _add_bullets(
         run = paragraph.add_run()
         prefix = "• " if level == 0 else "– "
         run.text = prefix + text
-        _set_font(run, font_name, max(size - 2 * min(level, 1), 12.0), color, bold=False)
+        _set_font(run, font_name, max(size - 2 * min(level, 1), min_font_pt), color, bold=False)
     return box
 
 
-def _add_table(slide, rows: list[list[str]], left: float, top: float, width: float, height: float, workspace: Workspace):
+def _add_table(
+    slide,
+    rows: list[list[str]],
+    alignments: list[str],
+    left: float,
+    top: float,
+    layout: TableLayout,
+    workspace: Workspace,
+):
     theme = workspace.theme
     colors = theme["colors"]
     fonts = theme["fonts"]
-    sizes = theme["sizes"]
+    font_size = table_font_size(theme)
+    total_width = layout.col_width * len(rows[0])
     shape = slide.shapes.add_table(
-        len(rows), len(rows[0]), Inches(left), Inches(top), Inches(width), Inches(height)
+        len(rows), len(rows[0]), Inches(left), Inches(top), Inches(total_width), Inches(layout.total_height)
     )
     table = shape.table
-    col_width = width / len(rows[0])
-    row_height = min(0.9, height / max(len(rows), 1))
     for col in table.columns:
-        col.width = Inches(col_width)
+        col.width = Inches(layout.col_width)
+    alignments_map = {
+        "left": PP_ALIGN.LEFT,
+        "center": PP_ALIGN.CENTER,
+        "right": PP_ALIGN.RIGHT,
+    }
     for r, row in enumerate(rows):
-        table.rows[r].height = Inches(row_height)
+        table.rows[r].height = Inches(layout.row_heights[r])
         for c, value in enumerate(row):
             cell = table.cell(r, c)
             cell.margin_left = cell.margin_right = Inches(0.08)
@@ -165,11 +195,31 @@ def _add_table(slide, rows: list[list[str]], left: float, top: float, width: flo
             frame = cell.text_frame
             frame.word_wrap = True
             paragraph = frame.paragraphs[0]
-            paragraph.alignment = PP_ALIGN.LEFT
+            paragraph.alignment = alignments_map.get(alignments[c], PP_ALIGN.LEFT)
             run = paragraph.add_run()
             run.text = value
-            _set_font(run, fonts["body"], float(sizes["column"]), fg, bold=bold)
+            _set_font(run, fonts["body"], font_size, fg, bold=bold)
     return shape
+
+
+def _default_chart_number_format(spec: ChartData) -> str:
+    base = "0" + ("." + "0" * spec.decimals if spec.decimals else "")
+    if spec.percent:
+        base += '"%"'
+    return base
+
+
+def _set_axis_title(axis, text: str, fonts: dict[str, Any], sizes: dict[str, Any], colors: dict[str, Any]) -> None:
+    if not text.strip():
+        return
+    axis.has_title = True
+    text_frame = axis.axis_title.text_frame
+    text_frame.text = text.strip()
+    for paragraph in text_frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.name = fonts["body"]
+            run.font.size = Pt(float(sizes["small"]))
+            run.font.color.rgb = _rgb(colors["muted"])
 
 
 def _add_chart(slide, data: Slide, left: float, top: float, width: float, height: float, workspace: Workspace):
@@ -177,7 +227,8 @@ def _add_chart(slide, data: Slide, left: float, top: float, width: float, height
     colors = theme["colors"]
     fonts = theme["fonts"]
     sizes = theme["sizes"]
-    categories, series_data = parse_chart_data(data.body)
+    spec = parse_chart_data_spec(data.body)
+    categories, series_data = spec.categories, spec.series
     chart_data = CategoryChartData()
     chart_data.categories = categories
     for name, values in series_data:
@@ -217,10 +268,46 @@ def _add_chart(slide, data: Slide, left: float, top: float, width: float, height
     labels.font.bold = True
     labels.font.name = fonts["body"]
     labels.font.color.rgb = _rgb(colors["text"])
-    labels.number_format = "0"
+    number_format = str(data.value("number_format", "") or "").strip()
+    labels.number_format = number_format or _default_chart_number_format(spec)
     labels.number_format_is_linked = False
     labels.position = XL_LABEL_POSITION.OUTSIDE_END if kind == "bar" else XL_LABEL_POSITION.ABOVE
+
+    x_label = str(data.value("x_label", "") or "").strip()
+    y_label = str(data.value("y_label", "") or "").strip()
+    unit = str(data.value("unit", "") or "").strip()
+    if y_label and unit:
+        y_title = f"{y_label}（{unit}）"
+    elif y_label:
+        y_title = y_label
+    elif unit:
+        y_title = f"单位：{unit}"
+    else:
+        y_title = ""
+    _set_axis_title(chart.category_axis, x_label, fonts, sizes, colors)
+    _set_axis_title(chart.value_axis, y_title, fonts, sizes, colors)
     return graphic
+
+
+def _add_visual_footer(slide, footer: str, top: float, geometry: Geometry, workspace: Workspace) -> None:
+    if not footer.strip():
+        return
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    _add_text(
+        slide,
+        geometry.margin_x,
+        top,
+        geometry.content_w,
+        0.42,
+        footer,
+        font_name=fonts["body"],
+        size=float(sizes["small"]),
+        color=_rgb(colors["muted"]),
+        align=PP_ALIGN.CENTER,
+    )
 
 
 def _add_header(slide, title: str, geometry: Geometry, workspace: Workspace) -> None:
@@ -375,6 +462,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             font_name=fonts["body"],
             size=float(sizes["body"]),
             color=text_color,
+            min_font_pt=workspace.config.min_font_pt,
         )
         _add_footer(slide, index, total, geometry, workspace)
 
@@ -509,20 +597,28 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 font_name=fonts["body"],
                 size=float(sizes["column"]),
                 color=text_color,
+                min_font_pt=workspace.config.min_font_pt,
             )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "table":
         _add_header(slide, data.title, geometry, workspace)
-        _add_table(
-            slide,
-            parse_table(data.body),
-            geometry.margin_x,
-            geometry.content_top,
-            geometry.content_w,
-            geometry.content_h,
-            workspace,
+        rows, alignments = parse_table_with_alignment(data.body)
+        footer = visual_footer_text(
+            str(data.value("caption", "") or ""),
+            str(data.value("source", "") or ""),
         )
+        available_h = geometry.content_h - visual_footer_height(footer)
+        table_layout = estimate_table_layout(rows, geometry.content_w, table_font_size(workspace.theme), available_h)
+        _add_table(slide, rows, alignments, geometry.margin_x, geometry.content_top, table_layout, workspace)
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top + table_layout.total_height + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+            )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "image":
@@ -545,7 +641,10 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         group_h = height + gap + caption_block_h
         group_top = avail_top + max((avail_h - group_h) / 2, 0.0)
         left = geometry.margin_x + (geometry.content_w - width) / 2
-        slide.shapes.add_picture(str(image_path), Inches(left), Inches(group_top), Inches(width), Inches(height))
+        picture = slide.shapes.add_picture(str(image_path), Inches(left), Inches(group_top), Inches(width), Inches(height))
+        alt = str(data.value("alt", "") or caption).strip()
+        if alt:
+            picture._element.nvPicPr.cNvPr.set("descr", alt)
         if caption:
             _add_text(
                 slide,
@@ -563,15 +662,28 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
 
     elif kind == "chart":
         _add_header(slide, data.title, geometry, workspace)
+        footer = visual_footer_text(
+            str(data.value("caption", "") or ""),
+            str(data.value("source", "") or ""),
+        )
+        available_h = geometry.content_h - visual_footer_height(footer)
         _add_chart(
             slide,
             data,
             geometry.margin_x,
             geometry.content_top,
             geometry.content_w,
-            geometry.content_h,
+            available_h,
             workspace,
         )
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top + available_h + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+            )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "closing":

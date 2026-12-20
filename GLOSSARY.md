@@ -14,4 +14,6 @@
 | **one-way door** | 难以低成本撤回的决策或交付，例如对外承诺或已审批内容。 |
 | **two-way door** | 可以低成本修改或撤回的决策或交付。 |
 | **deckkit** | 把 `slides/*.md` 检查、构建为 `.pptx` 并渲染预览的 Python 工具。 |
+| **slide format** | `slides/*.md` 的 frontmatter 与 Markdown 正文契约，定义 slide 类型、字段与正文语义，由 `claim-first/SLIDE-FORMAT.md` 维护。 |
+| **theme token** | `theme.yaml` 中集中定义的颜色、字体、字号与版心尺寸变量，slide 文件只引用语义而不硬编码视觉值。 |
 | **stateful workspace** | 保存 `BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、spec 与 tickets 的 deck 工作区。 |

@@ -20,5 +20,13 @@
 
 ## 图片与图表
 
-- 图片说明版权与来源
-- 图表必须标出单位与数据来源
+- 图片说明版权与来源；可选的 `alt` 用于无障碍描述
+- 表格与图表用 `caption` 说明读法，用 `source` 标注数据来源与口径
+- 图表必须标出单位与数据来源，可用 `unit`、`x_label`、`y_label` 显式声明
+- 表格字号由 `theme.yaml` 的 `sizes.table` 控制，缺省回退 `sizes.column`
+
+## 检查配置
+
+- `deck.yaml` 的 `checks` 可配置 `max_bullets`、`max_table_rows`、`max_table_cell_chars`、`max_title_lines`
+- 字段缺省使用默认值，`false` 或 `null` 关闭该项，数字覆盖阈值
+- 不同时长的 deck 可据此设置更严格的规则，例如 10 分钟档设置 `max_bullets: 5`

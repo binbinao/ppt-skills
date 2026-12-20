@@ -25,7 +25,7 @@ disable-model-invocation: true
 - `deckkit --version` 是否能运行？如果不能，确认 Python 版本与依赖。
 - `python3 -c "import pptx, yaml, PIL"` 是否成功。
 - `command -v soffice` 或 `command -v libreoffice`，以及 `command -v pdftoppm`。
-- 系统是否有可用的中文无衬线字体。macOS 默认 `PingFang SC`；Linux 可使用 `Noto Sans CJK SC`；Windows 可使用 `Microsoft YaHei`。询问用户或读取系统字体列表，不要硬编码不存在的字体。
+- 系统是否有可用的中文无衬线字体。macOS 可检查 `PingFang SC` 或 `Hiragino Sans GB`；Linux 常使用 `Noto Sans CJK SC`；Windows 常使用 `Microsoft YaHei`。不要假设 `PingFang SC` 一定存在，读取系统字体列表或向用户确认实际可用字体；如果模板默认字体不可用，在初始化后立即替换 `theme.yaml` 的 `fonts.heading` 与 `fonts.body`。
 
 ### 2. 展示发现并询问关键选择
 
@@ -77,7 +77,7 @@ deckkit init <workspace-dir>
 
 如果已经有 `deck.yaml`，跳过初始化，只补齐缺失的主题或检查配置，绝不覆盖已有 `slides/`、`BRIEF.md` 或 `assets/`。
 
-按用户回答修改 `theme.yaml` 的 `fonts`、`colors` 或 `sizes`。如果用户提供品牌模板，把颜色与字体落到 `theme.yaml`，把理由写进 `DESIGN.md`。
+按用户回答修改 `theme.yaml` 的 `fonts`、`colors` 或 `sizes`。确认 `fonts.heading` 与 `fonts.body` 都是本机可用字体，不要保留未验证的模板默认字体；表格字号可通过 `sizes.table` 独立设置，缺省回退到 `sizes.column`。如果用户提供品牌模板，把颜色与字体落到 `theme.yaml`，把理由写进 `DESIGN.md`。
 
 写一份 `docs/agents/deck-workspace.md`，记录：
 

@@ -17,6 +17,7 @@ colors:
     - "#8B5CF6"
 
 fonts:
+  # 按本机可用字体替换，例如 Noto Sans CJK SC、Hiragino Sans GB 或 Microsoft YaHei
   heading: "PingFang SC"
   body: "PingFang SC"
 
@@ -28,5 +29,6 @@ sizes:
   label: 24
   body: 18
   column: 16
+  table: 16
   small: 12
   metric: 72

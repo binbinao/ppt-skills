@@ -83,6 +83,18 @@ class DeckConfig:
     require_notes: bool = True
     output_dir: str = "dist"
     min_font_pt: float = 12.0
+    max_bullets: int | None = 6
+    max_table_rows: int | None = 7
+    max_table_cell_chars: int | None = 40
+    max_title_lines: int | None = 2
+
+
+@dataclass(frozen=True)
+class ChartData:
+    categories: list[str]
+    series: list[tuple[str, list[float]]]
+    percent: bool = False
+    decimals: int = 0
 
 
 @dataclass
@@ -128,6 +140,25 @@ class Workspace:
         return self.root / "slides"
 
 
+def table_font_size(theme: dict[str, Any]) -> float:
+    """表格字号：优先 theme.sizes.table，缺省回退 theme.sizes.column。"""
+    sizes = theme.get("sizes", {})
+    return float(sizes["table"] if "table" in sizes else sizes["column"])
+
+
+def _parse_check_limit(checks: dict[str, Any], key: str, default: int) -> int | None:
+    if key not in checks:
+        return default
+    value = checks[key]
+    if value is None or value is False:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise DeckError(f"deck.yaml 的 checks.{key} 必须是正整数、false 或 null")
+    if value <= 0:
+        raise DeckError(f"deck.yaml 的 checks.{key} 必须大于 0")
+    return value
+
+
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     out = dict(base)
     for key, val in override.items():
@@ -160,6 +191,10 @@ def load_workspace(root: str | Path = ".") -> Workspace:
         require_notes=bool(raw.get("require_notes", True)),
         output_dir=str(raw.get("output_dir", "dist")),
         min_font_pt=float(raw.get("min_font_pt", checks.get("min_font_pt", 12.0))),
+        max_bullets=_parse_check_limit(checks, "max_bullets", 6),
+        max_table_rows=_parse_check_limit(checks, "max_table_rows", 7),
+        max_table_cell_chars=_parse_check_limit(checks, "max_table_cell_chars", 40),
+        max_title_lines=_parse_check_limit(checks, "max_title_lines", 2),
     )
 
     theme_path = path / "theme.yaml"
@@ -213,7 +248,7 @@ def _split_row(line: str) -> list[str]:
     return [cell.strip() for cell in text.split("|")]
 
 
-def parse_table(body: str) -> list[list[str]]:
+def parse_table_with_alignment(body: str) -> tuple[list[list[str]], list[str]]:
     lines = [line.strip() for line in body.splitlines() if line.strip()]
     table_lines = [line for line in lines if "|" in line]
     if len(table_lines) < 3:
@@ -221,30 +256,64 @@ def parse_table(body: str) -> list[list[str]]:
     header = _split_row(table_lines[0])
     if not TABLE_SEPARATOR_RE.match(table_lines[1]):
         raise ValueError("表格第二行必须是 Markdown 表头分隔行（例如 | --- | --- |）")
+    separator = _split_row(table_lines[1])
+    if len(separator) != len(header):
+        raise ValueError(f"表格表头分隔行列数不一致：表头 {len(header)} 列，分隔行 {len(separator)} 列")
+    alignments: list[str] = []
+    for cell in separator:
+        left = cell.startswith(":")
+        right = cell.endswith(":")
+        alignments.append("center" if left and right else "right" if right else "left")
     rows = [header]
     for line in table_lines[2:]:
         cells = _split_row(line)
         if len(cells) != len(header):
             raise ValueError(f"表格行列数不一致：表头 {len(header)} 列，此行 {len(cells)} 列")
         rows.append(cells)
-    return rows
+    return rows, alignments
 
 
-def parse_chart_data(body: str) -> tuple[list[str], list[tuple[str, list[float]]]]:
+def parse_table(body: str) -> list[list[str]]:
+    return parse_table_with_alignment(body)[0]
+
+
+def _decimal_places(raw: str) -> int:
+    text = raw.strip()
+    if "e" in text.lower():
+        text = format(float(text), ".12f").rstrip("0")
+    if "." not in text:
+        return 0
+    return len(text.split(".", 1)[1])
+
+
+def parse_chart_data_spec(body: str) -> ChartData:
     rows = parse_table(body)
     header = rows[0]
     if len(header) < 2:
         raise ValueError("图表表格至少需要两列：类别列 + 一个数值列")
     categories: list[str] = []
     series: list[tuple[str, list[float]]] = [(name, []) for name in header[1:]]
+    percent = False
+    decimals = 0
     for row in rows[1:]:
         categories.append(row[0])
         for i, raw in enumerate(row[1:]):
+            text = raw.strip()
+            is_percent = text.endswith("%")
+            value_text = text[:-1].strip() if is_percent else text
             try:
-                series[i][1].append(float(raw.rstrip("%")))
+                value = float(value_text)
             except ValueError as exc:
                 raise ValueError(f"图表数据必须为数值，得到 {raw!r}") from exc
-    return categories, series
+            percent = percent or is_percent
+            decimals = max(decimals, _decimal_places(value_text))
+            series[i][1].append(value)
+    return ChartData(categories=categories, series=series, percent=percent, decimals=decimals)
+
+
+def parse_chart_data(body: str) -> tuple[list[str], list[tuple[str, list[float]]]]:
+    spec = parse_chart_data_spec(body)
+    return spec.categories, spec.series
 
 
 def parse_slide(path: Path, index: int) -> Slide:

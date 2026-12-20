@@ -39,7 +39,7 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - 文本是否溢出、被裁切或压到页脚
 - 标题、要点与视觉元素是否对齐，留白是否失衡
 - 对比度与字号层级是否清楚，颜色是否符合 `theme.yaml`
-- 图表是否有标题、坐标轴、单位与数据来源；表格是否过于拥挤
+- 图表与表格是否有标题、caption、单位与 source；图片是否有 caption 或 alt；表格是否过于拥挤
 - 图片是否变形、截断或分辨率不足
 - 每页是否只有一个主视觉，信息密度是否适合演讲时长
 - speaker notes 是否与页面 claim 一致，是否包含口播时真正需要说的 context

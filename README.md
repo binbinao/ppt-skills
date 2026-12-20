@@ -186,6 +186,7 @@ deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png
 ## 仓库文档
 
 - [SCOPE.md](./SCOPE.md)：什么属于这个仓库
+- [docs/usage.md](./docs/usage.md)：deckkit 使用说明与格式配置指南
 - [docs/invocation.md](./docs/invocation.md)：User-invoked 与 Model-invoked 规则
 - [docs/PHASE-BOUNDARIES.md](./docs/PHASE-BOUNDARIES.md)：phase 边界与上下文卫生
 - [GLOSSARY.md](./GLOSSARY.md)：仓库术语

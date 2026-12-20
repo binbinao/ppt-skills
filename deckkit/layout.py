@@ -10,6 +10,56 @@ import unicodedata
 from dataclasses import dataclass
 
 
+VISUAL_FOOTER_H = 0.42
+VISUAL_FOOTER_GAP = 0.16
+
+
+def visual_footer_text(caption: str, source: str) -> str:
+    parts: list[str] = []
+    if caption.strip():
+        parts.append(caption.strip())
+    if source.strip():
+        parts.append(f"来源：{source.strip()}")
+    return " · ".join(parts)
+
+
+def visual_footer_height(footer: str) -> float:
+    return VISUAL_FOOTER_H + VISUAL_FOOTER_GAP if footer.strip() else 0.0
+
+
+@dataclass(frozen=True)
+class TableLayout:
+    col_width: float
+    row_heights: list[float]
+
+    @property
+    def total_height(self) -> float:
+        return sum(self.row_heights)
+
+
+def estimate_table_layout(
+    rows: list[list[str]],
+    width_in: float,
+    font_pt: float,
+    available_h: float,
+    *,
+    line_factor: float = 1.15,
+) -> TableLayout:
+    """按等宽列与单元格内边距估算表格每行高度，检查器与渲染器共用。"""
+    ncols = max(len(rows[0]), 1)
+    col_width = width_in / ncols
+    base = min(0.9, available_h / max(len(rows), 1))
+    cell_width = max(col_width - 0.16, 0.2)
+    heights: list[float] = []
+    for row in rows:
+        needed = max(
+            estimate_paragraph_height(cell, cell_width, font_pt, line_factor=line_factor) + 0.08
+            for cell in row
+        )
+        heights.append(max(base, needed))
+    return TableLayout(col_width=col_width, row_heights=heights)
+
+
 @dataclass(frozen=True)
 class Geometry:
     slide_w: float

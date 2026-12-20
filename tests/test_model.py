@@ -13,9 +13,12 @@ from deckkit.model import (
     load_workspace,
     parse_bullets,
     parse_chart_data,
+    parse_chart_data_spec,
     parse_sections,
     parse_slide,
     parse_table,
+    parse_table_with_alignment,
+    table_font_size,
 )
 from tests.helpers import WorkspaceCase
 
@@ -44,6 +47,15 @@ class ModelTests(WorkspaceCase):
         with self.assertRaises(ValueError):
             parse_table("| a | b |\n| 1 | 2 |")
 
+    def test_table_alignment_parses_markdown_markers(self) -> None:
+        rows, alignments = parse_table_with_alignment("| a | b | c |\n| :--- | :---: | ---: |\n| 1 | 2 | 3 |")
+        self.assertEqual(rows[0], ["a", "b", "c"])
+        self.assertEqual(alignments, ["left", "center", "right"])
+
+    def test_table_separator_column_count_must_match_header(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_table("| a | b |\n| --- |\n| 1 | 2 |")
+
     def test_chart_data_parses_numbers(self) -> None:
         categories, series = parse_chart_data("| 类别 | 数值 |\n| --- | --- |\n| A | 1 |\n| B | 2.5 |")
         self.assertEqual(categories, ["A", "B"])
@@ -52,6 +64,15 @@ class ModelTests(WorkspaceCase):
     def test_chart_data_rejects_text(self) -> None:
         with self.assertRaises(ValueError):
             parse_chart_data("| 类别 | 数值 |\n| --- | --- |\n| A | 很多 |")
+
+    def test_chart_spec_retains_decimals_and_percent(self) -> None:
+        spec = parse_chart_data_spec(
+            "| 类别 | 数量 | 占比 |\n| --- | --- | --- |\n| A | 1.50 | 18% |\n| B | 2 | 6.5% |"
+        )
+        self.assertEqual(spec.categories, ["A", "B"])
+        self.assertEqual(spec.series, [("数量", [1.5, 2.0]), ("占比", [18.0, 6.5])])
+        self.assertTrue(spec.percent)
+        self.assertEqual(spec.decimals, 2)
 
     def test_missing_frontmatter_raises(self) -> None:
         path = self.write_slide("broken.md", "type: bullets\n")
@@ -84,6 +105,10 @@ class ModelTests(WorkspaceCase):
 
     def test_content_types_constant_is_subset(self) -> None:
         self.assertTrue(CONTENT_TYPES.issubset(SLIDE_TYPES))
+
+    def test_table_font_falls_back_to_column_when_absent(self) -> None:
+        self.assertEqual(table_font_size({"sizes": {"column": 18}}), 18)
+        self.assertEqual(table_font_size({"sizes": {"column": 18, "table": 14}}), 14)
 
 
 if __name__ == "__main__":
