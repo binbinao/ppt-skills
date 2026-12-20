@@ -56,7 +56,7 @@ deckkit check
 deckkit render
 ```
 
-生成结果位于 `examples/showcase-deck/dist/`。
+生成结果位于 `examples/showcase-deck/dist/`；已提交的成品副本位于 `examples/showcase-deck/final/`，包含 `.pptx`、`.pdf` 与预览拼图。
 
 视觉预览依赖 LibreOffice `soffice` 与 poppler `pdftoppm`。没有这些工具时仍可执行 `deckkit check` 与 `deckkit build`，但不能声称视觉验证通过。
 
