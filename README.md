@@ -2,14 +2,27 @@
 
 面向演示文稿（PPTX）写作的 agent skills 与声明式渲染工具链。借鉴 [`mattpocock/skills`](https://github.com/mattpocock/skills) 的思路：小、可组合、stateful workspace，以及从 idea 到交付的完整 flow，而不是一堆互不相关的写作 prompt。
 
-核心差别在于 **tight feedback loop**：每个页面都用 `claim-first` 驱动，先写 claim 与验收标准，再运行 `deckkit check`、`deckkit render` 并用渲染图目检。机械性错误变成确定性检查，判断性问题交给 `/deck-review` 的双轴评审。
+核心差别在于 **tight feedback loop**：每个页面都用 [`claim-first`](./skills/deck/claim-first/SKILL.md) 驱动，先写 claim 与验收标准，再运行 `deckkit check`、`deckkit render` 并用渲染图目检。机械性错误变成确定性检查，判断性问题交给 [`deck-review`](./skills/deck/deck-review/SKILL.md) 的双轴评审。
 
-## 30 秒安装
+![12 页 Showcase Deck 预览](./examples/showcase-deck/final/preview-contact-sheet.png)
+
+上图来自仓库内的完整示例 [`examples/showcase-deck`](./examples/showcase-deck)。可直接打开 [`showcase-deck.pptx`](./examples/showcase-deck/final/showcase-deck.pptx) 或 [`showcase-deck.pdf`](./examples/showcase-deck/final/showcase-deck.pdf)。
+
+## 安装
+
+### 1. 准备环境
+
+- Python 3.10+
+- 推荐安装 [`uv`](https://docs.astral.sh/uv/)
+- 视觉预览需要 LibreOffice（`soffice`）与 poppler（`pdftoppm`）；没有它们时仍可运行 `check` 与 `build`
+
+### 2. 安装 deckkit
 
 ```bash
-git clone <你的仓库地址> ppt-skills
+git clone https://github.com/binbinao/ppt-skills.git
 cd ppt-skills
-uv tool install -e .        # 推荐：隔离环境，可直接使用 deckkit
+uv tool install -e .
+deckkit --version
 ```
 
 如果偏好 venv：
@@ -17,9 +30,12 @@ uv tool install -e .        # 推荐：隔离环境，可直接使用 deckkit
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e .
+.venv/bin/deckkit --version
 ```
 
-或者完全跳过安装，直接使用仓库自带的启动脚本 `./bin/deckkit`（需要系统已安装 `python-pptx`、`PyYAML`、`Pillow`）。示例：`./bin/deckkit init my-deck && cd my-deck && ./bin/deckkit check`。
+或者完全跳过安装，直接使用仓库自带的启动脚本 `./bin/deckkit`（需要系统 Python 已安装 `python-pptx`、`PyYAML`、`Pillow`）。示例：`./bin/deckkit init my-deck && cd my-deck && ./bin/deckkit check`。
+
+### 3. 接入 skills
 
 在 Claude Code 中可以把本仓库作为本地 plugin 加载：
 
@@ -28,13 +44,17 @@ python3 -m venv .venv
 /plugin install deck-skills@ppt-skills
 ```
 
-或者只安装 skills：
+如果你的 harness 使用 skills.sh 约定，也可以尝试：
 
 ```bash
-npx skills@latest add <owner>/ppt-skills
+npx skills@latest add binbinao/ppt-skills
 ```
 
+注意：`npx skills` 只安装 skills，不会安装 `deckkit`；上面的第 2 步仍需执行，或改走 `./bin/deckkit`。
+
 ## 快速开始
+
+先确认 `deckkit --version` 可以运行，然后初始化工作区并渲染示例：
 
 ```bash
 deckkit init my-deck
@@ -46,9 +66,16 @@ deckkit render
 
 使用 `./bin/deckkit` 时，把命令替换为 `/path/to/ppt-skills/bin/deckkit`。
 
-`deckkit init` 会生成一个示例 deck 工作区，包含 `BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、`theme.yaml`、`slides/*.md` 与 `.scratch/`。在 agent 中先运行 `/setup-deck-skills` 完成字体与工具链配置，然后运行 `/grill-with-brief` 开始访谈。
+`deckkit init` 会生成一个示例 deck 工作区，包含 `BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、`theme.yaml`、`slides/*.md` 与 `.scratch/`。在 agent 中打开工作区后，推荐按下面的顺序开始：
 
-仓库内自带一份完整示例 [`examples/showcase-deck`](./examples/showcase-deck)，包含 12 页完整演示、主题、流程图素材与 spec。运行：
+1. 运行 `/setup-deck-skills` 检查字体、deckkit 与预览工具
+2. 运行 `/grill-with-brief`，把受众、目标与约束写进 `BRIEF.md`
+3. 运行 `/to-deck-spec`，收束故事弧线与逐页计划
+4. 运行 `/to-slide-tickets`，拆成逐页垂直切片
+5. 按 ticket 运行 `/build-deck`，或运行 `/build-deck-spec` 并行推进整份 spec
+6. 由 `deck-review` 做双轴评审，由 `deck-package` 整理交付证据，再用 `/deck-retro` 回顾
+
+复现完整示例的检查与渲染：
 
 ```bash
 cd examples/showcase-deck
@@ -70,16 +97,22 @@ flowchart LR
   B --> C{跨 session?}
   C -->|是| D["/to-deck-spec"]
   D --> E["/to-slide-tickets"]
-  E --> F["/build-deck<br/>每 ticket fresh session"]
-  C -->|否| F
-  F --> G["/deck-review<br/>Brief + Design 双轴"]
+  E --> F1["/build-deck<br/>每 ticket fresh session"]
+  E --> F2["/build-deck-spec<br/>按 task graph 并行"]
+  C -->|否| F1
+  F1 --> G["/deck-review<br/>Brief + Design 双轴"]
+  F2 --> G
   G --> H["/deck-package"]
   H --> I["/deck-retro"]
 ```
 
 入口匝道：`/deck-triage` 处理外部请求与反馈，`/diagnosing-decks` 诊断坏掉的 deck，`/deck-wayfinder` 处理一个 session 装不下的巨大模糊 effort，`/improve-deck-system` 整理模板与 deck 系统。
 
+图中带 `/` 的入口多数是 user-invoked；`claim-first`、`deck-review`、`deck-package` 等 model-invoked skill 可以由 agent 自动触发，也可以直接点名调用。`build-deck` 与 `build-deck-spec` 在构建时都会调用 `claim-first`。
+
 ## Skills
+
+下表按 invocation 分组列出全部 skills。术语定义见 [GLOSSARY.md](./GLOSSARY.md)，bucket 说明见 [skills/README.md](./skills/README.md)，调用规则见 [docs/invocation.md](./docs/invocation.md)。
 
 ### User-invoked
 
@@ -142,12 +175,23 @@ flowchart LR
 
 ```bash
 deckkit init <dir>      # 初始化示例工作区
-deckkit check [dir]     # 确定性检查，--json 输出机器可读结果
+deckkit check [dir]     # 确定性检查
+deckkit check --json    # 输出机器可读 JSON，用于 CI 与 agent
 deckkit build [dir]     # 检查通过后生成 dist/<name>.pptx
 deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png
 ```
 
 确定性检查覆盖 frontmatter、claim、speaker notes、占位符、标题与正文溢出估算、表格密度、图片存在、主题对比度、最小字号与页数上限。完整 slide 语法与配置见 [`claim-first/SLIDE-FORMAT.md`](./skills/deck/claim-first/SLIDE-FORMAT.md)。
+
+## 仓库文档
+
+- [SCOPE.md](./SCOPE.md)：什么属于这个仓库
+- [docs/invocation.md](./docs/invocation.md)：User-invoked 与 Model-invoked 规则
+- [docs/PHASE-BOUNDARIES.md](./docs/PHASE-BOUNDARIES.md)：phase 边界与上下文卫生
+- [GLOSSARY.md](./GLOSSARY.md)：仓库术语
+- [AGENTS.md](./AGENTS.md)：仓库维护规则
+- [skills/README.md](./skills/README.md)：按 bucket 浏览全部 skills
+- [CREDITS.md](./CREDITS.md) 与 [LICENSE](./LICENSE)：来源与许可证
 
 ## 开发
 
