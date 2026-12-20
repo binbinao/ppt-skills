@@ -1,0 +1,32 @@
+slide_size:
+  width: 13.333
+  height: 7.5
+
+colors:
+  background: "#FBF8F3"
+  surface: "#F1E9DD"
+  text: "#1C1917"
+  muted: "#57534E"
+  accent: "#B45309"
+  on_accent: "#FFFFFF"
+  series:
+    - "#B45309"
+    - "#0F766E"
+    - "#4338CA"
+    - "#BE123C"
+    - "#475569"
+
+fonts:
+  heading: "Songti SC"
+  body: "Hiragino Sans GB"
+
+sizes:
+  title: 36
+  subtitle: 20
+  section: 52
+  statement: 40
+  label: 26
+  body: 20
+  column: 18
+  small: 12
+  metric: 110

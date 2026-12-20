@@ -24,6 +24,22 @@ class RendererTests(WorkspaceCase):
         self.assertTrue(any(shape.has_chart for shape in prs.slides[4].shapes))
         self.assertTrue(any(shape.has_table for shape in prs.slides[5].shapes))
 
+    def test_statement_title_appears_once(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: statement\ntitle: 生成很容易，判断很难。\nclaim: 判断更难\nnotes: n\n---\n补充说明。\n",
+        )
+        self.write_slide("03-two-column.md", "---\ntype: closing\ntitle: 结语\nnotes: n\n---\n")
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        texts = [
+            shape.text_frame.text
+            for shape in prs.slides[1].shapes
+            if shape.has_text_frame
+        ]
+        joined = "\n".join(texts)
+        self.assertEqual(joined.count("生成很容易，判断很难。"), 1)
+
     def test_image_and_quote_slides_build(self) -> None:
         assets = self.root / "assets"
         Image.new("RGB", (800, 450), (37, 99, 235)).save(assets / "cover.png")

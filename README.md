@@ -48,6 +48,16 @@ deckkit render
 
 `deckkit init` 会生成一个示例 deck 工作区，包含 `BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、`theme.yaml`、`slides/*.md` 与 `.scratch/`。在 agent 中先运行 `/setup-deck-skills` 完成字体与工具链配置，然后运行 `/grill-with-brief` 开始访谈。
 
+仓库内自带一份完整示例 [`examples/showcase-deck`](./examples/showcase-deck)，包含 12 页完整演示、主题、流程图素材与 spec。运行：
+
+```bash
+cd examples/showcase-deck
+deckkit check
+deckkit render
+```
+
+生成结果位于 `examples/showcase-deck/dist/`。
+
 视觉预览依赖 LibreOffice `soffice` 与 poppler `pdftoppm`。没有这些工具时仍可执行 `deckkit check` 与 `deckkit build`，但不能声称视觉验证通过。
 
 ## 主流程

@@ -12,7 +12,7 @@ from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION, XL_LABEL_POSITION
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
@@ -142,11 +142,11 @@ def _add_table(slide, rows: list[list[str]], left: float, top: float, width: flo
     )
     table = shape.table
     col_width = width / len(rows[0])
-    row_height = min(0.55, height / max(len(rows), 1))
+    row_height = min(0.9, height / max(len(rows), 1))
     for col in table.columns:
         col.width = Inches(col_width)
     for r, row in enumerate(rows):
-        table.rows[r].height = Inches(min(0.5, row_height) if r == 0 else row_height)
+        table.rows[r].height = Inches(row_height)
         for c, value in enumerate(row):
             cell = table.cell(r, c)
             cell.margin_left = cell.margin_right = Inches(0.08)
@@ -205,6 +205,21 @@ def _add_chart(slide, data: Slide, left: float, top: float, width: float, height
         else:
             series.format.line.color.rgb = color
             series.format.line.width = Pt(2.5)
+    plot = chart.plots[0]
+    try:
+        if kind == "bar":
+            plot.gap_width = 70
+    except Exception:
+        pass
+    plot.has_data_labels = True
+    labels = plot.data_labels
+    labels.font.size = Pt(float(sizes["small"]) + 1)
+    labels.font.bold = True
+    labels.font.name = fonts["body"]
+    labels.font.color.rgb = _rgb(colors["text"])
+    labels.number_format = "0"
+    labels.number_format_is_linked = False
+    labels.position = XL_LABEL_POSITION.OUTSIDE_END if kind == "bar" else XL_LABEL_POSITION.ABOVE
     return graphic
 
 
@@ -364,7 +379,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "statement":
-        _add_header(slide, data.title, geometry, workspace)
+        _add_rect(slide, geometry.margin_x, 0.4, 0.6, 0.06, accent)
         _add_text(
             slide,
             geometry.margin_x,
@@ -519,21 +534,25 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         with Image.open(image_path) as image:
             pixel_w, pixel_h = image.size
         caption = str(data.value("caption", "") or "")
-        top = geometry.content_top if data.title else 0.7
-        max_h = (geometry.footer_y - 0.15) - top - (0.45 if caption else 0.0)
+        avail_top = geometry.content_top if data.title else 0.7
+        avail_h = (geometry.footer_y - 0.2) - avail_top
+        caption_block_h = 0.42 if caption else 0.0
+        gap = 0.16 if caption else 0.0
+        max_h = max(avail_h - caption_block_h - gap, 0.5)
         scale = min(geometry.content_w / pixel_w, max_h / pixel_h)
         width = pixel_w * scale
         height = pixel_h * scale
+        group_h = height + gap + caption_block_h
+        group_top = avail_top + max((avail_h - group_h) / 2, 0.0)
         left = geometry.margin_x + (geometry.content_w - width) / 2
-        image_top = top + (max_h - height) / 2
-        slide.shapes.add_picture(str(image_path), Inches(left), Inches(image_top), Inches(width), Inches(height))
+        slide.shapes.add_picture(str(image_path), Inches(left), Inches(group_top), Inches(width), Inches(height))
         if caption:
             _add_text(
                 slide,
                 geometry.margin_x,
-                geometry.footer_y - 0.5,
+                group_top + height + gap,
                 geometry.content_w,
-                0.35,
+                caption_block_h,
                 caption,
                 font_name=fonts["body"],
                 size=float(sizes["small"]),

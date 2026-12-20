@@ -1,0 +1,8 @@
+name: showcase-deck
+title: 把演示做成可验证的交付
+author: PPT Skills · Showcase
+duration_min: 8
+max_slides: 20
+require_notes: true
+output_dir: dist
+min_font_pt: 12
