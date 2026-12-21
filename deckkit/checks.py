@@ -9,12 +9,23 @@ from pathlib import Path
 from typing import Any
 
 from .layout import (
+    CARD_HEADING_GAP,
+    IMAGE_TEXT_IMAGE_H,
+    PROCESS_DOT_D,
+    PROCESS_DOT_GAP,
+    PROCESS_HEADING_GAP,
     Geometry,
+    card_grid_layout,
     char_units,
     estimate_bullets_height,
     estimate_lines,
     estimate_paragraph_height,
     estimate_table_layout,
+    fit_metric_value_font,
+    geometry_from_theme,
+    metrics_layout,
+    process_layout,
+    split_layout,
     visual_footer_height,
     visual_footer_text,
 )
@@ -24,17 +35,29 @@ from .model import (
     Slide,
     SlideError,
     Workspace,
+    card_columns,
+    image_text_settings,
+    is_bullet_body,
     iter_slide_files,
     load_workspace,
     parse_bullets,
+    parse_metrics_items,
+    parse_process_steps,
     parse_sections,
     parse_slide,
     parse_table,
+    process_direction,
     table_font_size,
+    two_column_settings,
 )
 
 PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b|待补|待定|待确认|\{\{[^{}]*\}\}|lorem ipsum", re.I)
 HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+LOW_DENSITY_TYPES = {"section", "statement", "quote", "big_number"}
+LOW_DENSITY_EXCLUDED_TYPES = {"title", "closing"}
+TEXT_PAGE_TYPES = {"bullets", "two_column"}
+HARD_VISUAL_TYPES = {"chart", "table", "image", "image_text", "cards", "process", "metrics"}
 
 
 @dataclass
@@ -46,14 +69,6 @@ class Issue:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
-
-
-def geometry_from_theme(theme: dict[str, Any]) -> Geometry:
-    size = theme.get("slide_size", {})
-    return Geometry(
-        slide_w=float(size.get("width", 13.333)),
-        slide_h=float(size.get("height", 7.5)),
-    )
 
 
 def _parse_hex(value: Any) -> tuple[int, int, int] | None:
@@ -97,7 +112,8 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
     theme = workspace.theme
     colors = theme.get("colors", {})
     parsed: dict[str, tuple[int, int, int]] = {}
-    for key in ("background", "surface", "text", "muted", "accent", "on_accent"):
+    color_keys = ("background", "surface", "text", "muted", "accent", "on_accent", "border")
+    for key in color_keys:
         value = colors.get(key)
         rgb = _parse_hex(value)
         if rgb is None:
@@ -105,7 +121,7 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
         else:
             parsed[key] = rgb
 
-    if len(parsed) == 6:
+    if len(parsed) == len(color_keys):
         pairs = [
             ("text", "background", 4.5),
             ("muted", "background", 4.5),
@@ -121,6 +137,30 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
                         "low-contrast",
                         f"colors.{fg_key} 与 colors.{bg_key} 对比度 {ratio:.2f}:1，低于 {minimum}:1",
                     )
+                )
+
+    layout = theme.get("layout", {})
+    if not isinstance(layout, dict):
+        issues.append(Issue("error", "invalid-layout", f"theme layout 必须是 mapping，得到 {layout!r}"))
+    else:
+        for key, allow_zero in (
+            ("margin_x", False),
+            ("gap", False),
+            ("card_gap", True),
+            ("card_padding", False),
+            ("card_radius", True),
+        ):
+            value = layout.get(key)
+            valid = (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(float(value))
+                and (float(value) >= 0 if allow_zero else float(value) > 0)
+            )
+            if not valid:
+                expected = "非负数" if allow_zero else "正数"
+                issues.append(
+                    Issue("error", "invalid-layout", f"theme layout.{key} 必须是{expected}，得到 {value!r}")
                 )
 
     fonts = theme.get("fonts", {})
@@ -212,6 +252,22 @@ def _check_slide(slide: Slide, workspace: Workspace, geometry: Geometry, issues:
                 )
             )
 
+    def check_short_bullets(items: list[tuple[int, str]]) -> None:
+        if config.min_bullet_chars is None:
+            return
+        for _, text in items:
+            units = char_units(text)
+            if units < config.min_bullet_chars:
+                issues.append(
+                    Issue(
+                        "warning",
+                        "short-bullet",
+                        f"要点宽度估算 {units:.1f}，短于 min_bullet_chars={config.min_bullet_chars:g}：{text}",
+                        rel,
+                    )
+                )
+                break
+
     if config.require_notes and not slide.notes.strip():
         issues.append(Issue("error", "missing-notes", "需要 speaker notes（frontmatter notes）", rel))
 
@@ -300,9 +356,198 @@ def _check_slide(slide: Slide, workspace: Workspace, geometry: Geometry, issues:
 
     check_title(slide.title, geometry.content_w, title_size, geometry.title_h)
 
+    if slide.type == "image_text":
+        image_path = Path(str(slide.value("image")))
+        resolved = image_path if image_path.is_absolute() else workspace.root / image_path
+        if not resolved.exists():
+            issues.append(Issue("error", "missing-image", f"图片不存在：{slide.value('image')}", rel))
+        side, ratio = image_text_settings(slide)
+        left_ratio = ratio if side == "left" else 100 - ratio
+        split = split_layout(geometry, left_ratio)
+        if side == "left":
+            image_w, text_w = split.first_w, split.second_w
+        else:
+            image_w, text_w = split.second_w, split.first_w
+        alt = str(slide.value("alt", "") or "").strip()
+        if not alt:
+            issues.append(Issue("warning", "missing-alt", "image_text 建议提供 alt 替代文本", rel))
+        caption = str(slide.value("caption", "") or "")
+        check_text("图片说明", caption, image_w, small_size, 0.42, line_factor=1.15)
+        items = parse_bullets(slide.body)
+        cap = 4 if config.max_bullets is None else min(4, config.max_bullets)
+        if len(items) > cap:
+            issues.append(
+                Issue(
+                    "error",
+                    "too-many-bullets",
+                    f"image_text 列表项 {len(items)} 条，超过上限 {cap}",
+                    rel,
+                )
+            )
+        area_h = min(IMAGE_TEXT_IMAGE_H, geometry.content_h)
+        estimated = estimate_bullets_height(items, text_w, body_size)
+        if estimated > area_h + 0.05:
+            issues.append(
+                Issue(
+                    "error",
+                    "text-overflow",
+                    f"image_text 要点估算高度 {estimated:.2f}in，超过文字栏 {area_h:.2f}in",
+                    rel,
+                )
+            )
+        return
+
+    if slide.type == "cards":
+        columns = card_columns(slide)
+        sections = parse_sections(slide.body)
+        if len(sections) != columns:
+            issues.append(
+                Issue(
+                    "error",
+                    "card-count-mismatch",
+                    f"cards 需要 {columns} 个 ## 卡片，实际 {len(sections)} 个",
+                    rel,
+                )
+            )
+        layout = card_grid_layout(geometry, columns)
+        for index, (heading, body) in enumerate(sections):
+            heading = heading.strip()
+            body = body.strip()
+            if not heading or not body:
+                issues.append(Issue("error", "empty-card", f"第 {index + 1} 个卡片需要标题和内容", rel))
+            heading_h = 0.0
+            if heading:
+                if estimate_lines(heading, layout.inner_w, subtitle_size) > 1:
+                    issues.append(
+                        Issue(
+                            "warning",
+                            "card-title-long",
+                            f"卡片标题估算超过 1 行：{heading}",
+                            rel,
+                        )
+                    )
+                heading_h = estimate_paragraph_height(
+                    heading, layout.inner_w, subtitle_size, line_factor=1.15
+                )
+            if not body:
+                continue
+            if is_bullet_body(body):
+                items = parse_bullets(body)
+                if len(items) > 2:
+                    issues.append(
+                        Issue(
+                            "error",
+                            "too-many-bullets",
+                            f"卡片「{heading or index + 1}」列表项 {len(items)} 条，最多 2 条",
+                            rel,
+                        )
+                    )
+                body_h = estimate_bullets_height(items, layout.inner_w, column_size, spacing_pt=4.0)
+            else:
+                body_h = estimate_paragraph_height(body, layout.inner_w, column_size)
+            gap = CARD_HEADING_GAP if heading else 0.0
+            total = heading_h + gap + body_h
+            if total > layout.inner_h + 0.05:
+                issues.append(
+                    Issue(
+                        "error",
+                        "text-overflow",
+                        f"卡片「{heading or index + 1}」估算高度 {total:.2f}in，超过内区 {layout.inner_h:.2f}in",
+                        rel,
+                    )
+                )
+        return
+
+    if slide.type == "process":
+        direction = process_direction(slide)
+        steps = parse_process_steps(slide.body)
+        if not 2 <= len(steps) <= 5:
+            issues.append(
+                Issue(
+                    "error",
+                    "step-count",
+                    f"process 需要 2 至 5 个步骤，实际 {len(steps)} 个",
+                    rel,
+                )
+            )
+        layout = process_layout(geometry, len(steps), direction)
+        process_note_size = max(body_size - 2, config.min_font_pt)
+        for index, (heading, note) in enumerate(steps):
+            heading = heading.strip()
+            note = note.strip()
+            if not heading or not note:
+                issues.append(Issue("error", "empty-step", f"第 {index + 1} 个步骤需要标题和一行说明", rel))
+                continue
+            heading_h = estimate_paragraph_height(heading, layout.text_w, subtitle_size, line_factor=1.15)
+            note_lines = estimate_lines(note, layout.text_w, process_note_size)
+            note_h = estimate_paragraph_height(note, layout.text_w, process_note_size, line_factor=1.15)
+            if note_lines > 2:
+                issues.append(
+                    Issue(
+                        "warning",
+                        "step-note-long",
+                        f"步骤「{heading}」说明估算 {note_lines} 行，超过 2 行",
+                        rel,
+                    )
+                )
+            if direction == "vertical":
+                needed = heading_h + PROCESS_HEADING_GAP + note_h
+            else:
+                needed = PROCESS_DOT_D + PROCESS_DOT_GAP + heading_h + PROCESS_HEADING_GAP + note_h
+            if needed > layout.available_h + 0.05:
+                issues.append(
+                    Issue(
+                        "error",
+                        "text-overflow",
+                        f"步骤「{heading}」估算高度 {needed:.2f}in，超过节点区 {layout.available_h:.2f}in",
+                        rel,
+                    )
+                )
+        return
+
+    if slide.type == "metrics":
+        items = parse_metrics_items(slide.body)
+        caption = str(slide.value("caption", "") or "")
+        source = str(slide.value("source", "") or "")
+        if not source.strip():
+            issues.append(Issue("warning", "missing-source", "metrics 建议提供 source 来源", rel))
+        footer = visual_footer_text(caption, source)
+        check_text("视觉说明", footer, geometry.content_w, small_size, 0.42, line_factor=1.15)
+        if not 2 <= len(items) <= 4:
+            issues.append(
+                Issue(
+                    "error",
+                    "metric-count",
+                    f"metrics 需要 2 至 4 个指标，实际 {len(items)} 个",
+                    rel,
+                )
+            )
+            return
+        layout = metrics_layout(geometry, len(items), visual_footer_height(footer))
+        for value, label, note in items:
+            _, overflow = fit_metric_value_font(value, layout.inner_w, section_size, config.min_font_pt)
+            if overflow:
+                issues.append(
+                    Issue(
+                        "error",
+                        "text-overflow",
+                        f"指标值「{value}」在最小字号 {config.min_font_pt}pt 下仍超出列宽 {layout.inner_w:.2f}in",
+                        rel,
+                    )
+                )
+            if len(value) > 12:
+                issues.append(
+                    Issue("warning", "metric-too-long", f"指标值较长（{len(value)} 字符）：{value}", rel)
+                )
+            check_text("指标标签", label, layout.inner_w, body_size, layout.label_h, line_factor=1.15)
+            if note:
+                check_text("指标说明", note, layout.inner_w, small_size, layout.note_h, line_factor=1.15)
+        return
+
     if slide.type == "bullets":
         items = parse_bullets(slide.body)
         check_bullet_count(items)
+        check_short_bullets(items)
         estimated = estimate_bullets_height(items, geometry.content_w, body_size)
         if estimated > geometry.content_h + 0.05:
             issues.append(
@@ -316,13 +561,27 @@ def _check_slide(slide: Slide, workspace: Workspace, geometry: Geometry, issues:
 
     elif slide.type == "two_column":
         sections = parse_sections(slide.body)
+        ratio, variant = two_column_settings(slide)
+        if ratio == 50.0 and variant == "plain":
+            widths = [geometry.column_w, geometry.column_w]
+        else:
+            split = split_layout(geometry, ratio)
+            widths = [split.first_w, split.second_w]
         all_items: list[tuple[int, str]] = []
-        available = geometry.content_h - 0.65
-        for heading, body in sections:
-            check_text(f"分栏标题「{heading}」", heading, geometry.column_w, subtitle_size, 0.55, line_factor=1.15)
+        for index, (heading, body) in enumerate(sections):
+            col_w = widths[min(index, len(widths) - 1)]
+            if variant == "panel":
+                heading_w = max(col_w - 2 * geometry.card_padding, 0.1)
+                body_w = heading_w
+                available = max(geometry.content_h - 2 * geometry.card_padding - 0.65, 0.2)
+            else:
+                heading_w = col_w
+                body_w = col_w
+                available = geometry.content_h - 0.65
+            check_text(f"分栏标题「{heading}」", heading, heading_w, subtitle_size, 0.55, line_factor=1.15)
             items = parse_bullets(body)
             all_items.extend(items)
-            estimated = estimate_bullets_height(items, geometry.column_w, column_size)
+            estimated = estimate_bullets_height(items, body_w, column_size)
             if estimated > available + 0.05:
                 issues.append(
                     Issue(
@@ -333,6 +592,7 @@ def _check_slide(slide: Slide, workspace: Workspace, geometry: Geometry, issues:
                     )
                 )
         check_bullet_count(all_items)
+        check_short_bullets(all_items)
 
     elif slide.type == "table":
         rows = parse_table(slide.body)
@@ -376,6 +636,60 @@ def _check_slide(slide: Slide, workspace: Workspace, geometry: Geometry, issues:
             )
 
 
+def _check_rhythm(workspace: Workspace, slides: list[Slide], issues: list[Issue]) -> None:
+    config = workspace.config
+
+    if config.max_low_density_ratio is not None:
+        counted = [slide for slide in slides if slide.type not in LOW_DENSITY_EXCLUDED_TYPES]
+        low_density = [slide for slide in counted if slide.type in LOW_DENSITY_TYPES]
+        limit = math.ceil(len(counted) * config.max_low_density_ratio - 1e-12)
+        if len(low_density) > limit:
+            issues.append(
+                Issue(
+                    "error",
+                    "low-density-ratio",
+                    f"低密度页面 {len(low_density)} 页，超过上限 {limit} 页（总页数 {len(counted)}，阈值 {config.max_low_density_ratio:g}）",
+                )
+            )
+
+    if config.max_consecutive_text_pages is not None:
+        limit = config.max_consecutive_text_pages
+        run: list[Slide] = []
+
+        def report_run() -> None:
+            if len(run) > limit:
+                issues.append(
+                    Issue(
+                        "warning",
+                        "consecutive-text-pages",
+                        f"连续 {len(run)} 页纯文字内容页，超过上限 {limit} 页",
+                        run[0].rel_path,
+                    )
+                )
+            run.clear()
+
+        for slide in slides:
+            if slide.type in TEXT_PAGE_TYPES:
+                run.append(slide)
+            else:
+                report_run()
+        report_run()
+
+    if config.min_visual_page_ratio is not None:
+        content = [slide for slide in slides if slide.type in CONTENT_TYPES]
+        if len(content) >= 4:
+            visual = [slide for slide in content if slide.type in HARD_VISUAL_TYPES]
+            ratio = len(visual) / len(content)
+            if ratio < config.min_visual_page_ratio:
+                issues.append(
+                    Issue(
+                        "warning",
+                        "visual-page-ratio",
+                        f"内容页 {len(content)} 页中硬视觉载体 {len(visual)} 页，占比 {ratio:.2f} 低于阈值 {config.min_visual_page_ratio:.2f}",
+                    )
+                )
+
+
 def check_workspace(workspace: Workspace) -> list[Issue]:
     issues: list[Issue] = []
     _check_theme(workspace, issues)
@@ -414,6 +728,7 @@ def check_workspace(workspace: Workspace) -> list[Issue]:
 
     for slide in slides:
         _check_slide(slide, workspace, geometry, issues)
+    _check_rhythm(workspace, slides, issues)
     return issues
 
 

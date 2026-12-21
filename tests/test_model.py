@@ -7,18 +7,26 @@ from pathlib import Path
 from deckkit.model import (
     CONTENT_TYPES,
     SLIDE_TYPES,
+    DeckError,
     SlideError,
     iter_slide_files,
     load_slides,
     load_workspace,
+    card_columns,
+    image_text_settings,
+    is_bullet_body,
     parse_bullets,
     parse_chart_data,
     parse_chart_data_spec,
+    parse_metrics_items,
+    parse_process_steps,
     parse_sections,
     parse_slide,
     parse_table,
     parse_table_with_alignment,
+    process_direction,
     table_font_size,
+    two_column_settings,
 )
 from tests.helpers import WorkspaceCase
 
@@ -103,12 +111,162 @@ class ModelTests(WorkspaceCase):
         with self.assertRaises(SlideError):
             parse_slide(path, 0)
 
+    def test_image_text_defaults_and_settings(self) -> None:
+        path = self.write_slide(
+            "image-text.md",
+            "---\ntype: image_text\ntitle: 图文\nclaim: c\nnotes: n\nimage: assets/a.png\n---\n- 要点\n",
+        )
+        slide = parse_slide(path, 0)
+        self.assertEqual(image_text_settings(slide), ("left", 45.0))
+
+    def test_image_text_rejects_invalid_side_ratio_and_empty_body(self) -> None:
+        base = "---\ntype: image_text\ntitle: 图文\nclaim: c\nnotes: n\nimage: assets/a.png\n{extra}---\n{body}"
+        for extra, body in (
+            ("image_side: up\n", "- 要点\n"),
+            ("image_ratio: 70\n", "- 要点\n"),
+            ("", ""),
+        ):
+            path = self.write_slide("broken.md", base.format(extra=extra, body=body))
+            with self.assertRaises(SlideError):
+                parse_slide(path, 0)
+
+    def test_cards_defaults_columns_and_validation(self) -> None:
+        path = self.write_slide(
+            "cards.md",
+            "---\ntype: cards\ntitle: 卡片\nclaim: c\nnotes: n\ncolumns: 2\n---\n"
+            "## 一\n短说明\n\n## 二\n- 要点\n",
+        )
+        slide = parse_slide(path, 0)
+        self.assertEqual(card_columns(slide), 2)
+        self.assertFalse(is_bullet_body("短说明"))
+        self.assertTrue(is_bullet_body("- 要点\n- 要点"))
+        invalid = self.write_slide(
+            "broken.md",
+            "---\ntype: cards\ntitle: 卡片\nclaim: c\nnotes: n\ncolumns: 5\n---\n",
+        )
+        with self.assertRaises(SlideError):
+            parse_slide(invalid, 0)
+
+    def test_process_and_metrics_parse(self) -> None:
+        process = self.write_slide(
+            "process.md",
+            "---\ntype: process\ntitle: 流程\nclaim: c\nnotes: n\ndirection: vertical\n---\n"
+            "## 一\n说明一\n\n## 二\n说明二\n",
+        )
+        slide = parse_slide(process, 0)
+        self.assertEqual(process_direction(slide), "vertical")
+        self.assertEqual(parse_process_steps(slide.body), [("一", "说明一"), ("二", "说明二")])
+        metrics = self.write_slide(
+            "metrics.md",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n"
+            "- 42 | 指标\n- 18% | 占比 | 说明\n",
+        )
+        slide = parse_slide(metrics, 0)
+        self.assertEqual(
+            parse_metrics_items(slide.body),
+            [("42", "指标", ""), ("18%", "占比", "说明")],
+        )
+
+    def test_process_and_metrics_reject_invalid_values(self) -> None:
+        invalid_slides = (
+            "---\ntype: process\ntitle: 流程\nclaim: c\nnotes: n\ndirection: up\n---\n## 一\n说明\n",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n- 42\n",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n- 42 | 指标 | 说明 | 多余\n",
+        )
+        for content in invalid_slides:
+            path = self.write_slide("broken.md", content)
+            with self.assertRaises(SlideError):
+                parse_slide(path, 0)
+
+    def test_two_column_settings_and_validation(self) -> None:
+        path = self.write_slide(
+            "two-column.md",
+            "---\ntype: two_column\ntitle: 两栏\nclaim: c\nnotes: n\n"
+            "ratio: 60:40\nvariant: panel\n---\n## 左\n- a\n\n## 右\n- b\n",
+        )
+        slide = parse_slide(path, 0)
+        self.assertEqual(two_column_settings(slide), (60.0, "panel"))
+        for extra in ("ratio: 20:80\n", "ratio: 60:30\n", "ratio: 60:40:0\n", "variant: card\n"):
+            path = self.write_slide(
+                "broken.md",
+                "---\ntype: two_column\ntitle: 两栏\nclaim: c\nnotes: n\n"
+                + extra
+                + "---\n## 左\n- a\n\n## 右\n- b\n",
+            )
+            with self.assertRaises(SlideError):
+                parse_slide(path, 0)
+
     def test_content_types_constant_is_subset(self) -> None:
         self.assertTrue(CONTENT_TYPES.issubset(SLIDE_TYPES))
 
     def test_table_font_falls_back_to_column_when_absent(self) -> None:
         self.assertEqual(table_font_size({"sizes": {"column": 18}}), 18)
         self.assertEqual(table_font_size({"sizes": {"column": 18, "table": 14}}), 14)
+
+    def test_legacy_theme_disables_rhythm_defaults_but_allows_overrides(self) -> None:
+        theme_path = self.root / "theme.yaml"
+        lines = theme_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        start = lines.index("layout:\n")
+        end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() and not lines[i].startswith(" "))
+        theme_path.write_text("".join(lines[:start] + lines[end:]), encoding="utf-8")
+        workspace = load_workspace(self.root)
+        self.assertIsNone(workspace.config.max_low_density_ratio)
+        self.assertIsNone(workspace.config.max_consecutive_text_pages)
+        self.assertIsNone(workspace.config.min_visual_page_ratio)
+        self.assertIsNone(workspace.config.min_bullet_chars)
+        config_path = self.root / "deck.yaml"
+        config_path.write_text(
+            config_path.read_text(encoding="utf-8").rstrip()
+            + "\nchecks:\n  max_low_density_ratio: 0.25\n",
+            encoding="utf-8",
+        )
+        workspace = load_workspace(self.root)
+        self.assertEqual(workspace.config.max_low_density_ratio, 0.25)
+        self.assertIsNone(workspace.config.max_consecutive_text_pages)
+
+    def test_rhythm_check_config_defaults_overrides_and_validation(self) -> None:
+        workspace = load_workspace(self.root)
+        self.assertEqual(workspace.config.max_low_density_ratio, 0.15)
+        self.assertEqual(workspace.config.max_consecutive_text_pages, 2)
+        self.assertEqual(workspace.config.min_visual_page_ratio, 0.4)
+        self.assertEqual(workspace.config.min_bullet_chars, 12.0)
+        config = self.root / "deck.yaml"
+        original = config.read_text(encoding="utf-8")
+        config.write_text(
+            original.rstrip()
+            + "\nchecks:\n  max_low_density_ratio: 0.25\n  max_consecutive_text_pages: 3\n"
+            "  min_visual_page_ratio: 0.5\n  min_bullet_chars: 15.5\n",
+            encoding="utf-8",
+        )
+        workspace = load_workspace(self.root)
+        self.assertEqual(workspace.config.max_low_density_ratio, 0.25)
+        self.assertEqual(workspace.config.max_consecutive_text_pages, 3)
+        self.assertEqual(workspace.config.min_visual_page_ratio, 0.5)
+        self.assertEqual(workspace.config.min_bullet_chars, 15.5)
+        config.write_text(
+            original.rstrip()
+            + "\nchecks:\n  max_low_density_ratio: null\n  max_consecutive_text_pages: false\n"
+            "  min_visual_page_ratio: null\n  min_bullet_chars: false\n",
+            encoding="utf-8",
+        )
+        workspace = load_workspace(self.root)
+        self.assertIsNone(workspace.config.max_low_density_ratio)
+        self.assertIsNone(workspace.config.max_consecutive_text_pages)
+        self.assertIsNone(workspace.config.min_visual_page_ratio)
+        self.assertIsNone(workspace.config.min_bullet_chars)
+        for extra in (
+            "max_low_density_ratio: 1.5\n",
+            "max_low_density_ratio: -0.1\n",
+            "max_low_density_ratio: 很多\n",
+            "max_consecutive_text_pages: 2.5\n",
+            "max_consecutive_text_pages: 0\n",
+            "min_visual_page_ratio: 2\n",
+            "min_bullet_chars: 0\n",
+            "min_bullet_chars: 很多\n",
+        ):
+            config.write_text(original.rstrip() + "\nchecks:\n  " + extra, encoding="utf-8")
+            with self.assertRaises(DeckError):
+                load_workspace(self.root)
 
 
 if __name__ == "__main__":

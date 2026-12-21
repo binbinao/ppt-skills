@@ -29,6 +29,7 @@ disable-model-invocation: true
 
 - **Mechanical** 违规优先改成 deterministic check：修改 `deckkit/` 实现、补测试、在 `deckkit check` 中输出 error 或 warning。
 - **Judgement calls** 写进 `DESIGN.md`、`GLOSSARY.md` 或 `/deck-review` 的 baseline，并确保不是重复已有标准。
+- **设计阶段缺口**：如果反馈指向缺少视觉方向或逐页设计决策，例如构建时反复猜版式、视觉载体单一或页面偏离 `DESIGN.md`，建议回到 `/design-deck` 补齐设计；retro 不直接重做 deck 内容。
 - **未验证的猜想** 标为假设，不要直接写成规则。
 
 5. 按严重程度顺序向用户呈现候选项。每项写明：问题、证据（文件或 session 片段）、建议改哪里、为什么能防止再次发生。

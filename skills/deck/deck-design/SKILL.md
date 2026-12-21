@@ -5,6 +5,8 @@ description: 为 deck 系统提供 deep-module 词汇与设计判断：theme tok
 
 # Deck 设计
 
+> 单份 deck 的视觉方向选择与逐页设计使用 `/design-deck`。本 skill 是系统层词汇 reference，不是单份 deck 的设计流程。
+
 这是一份共享词汇 reference，不是要运行的 session。用于讨论 slide system 的 *shape*：如何用干净的 interface 承载更多行为，让内容作者和 agent 都不需要理解渲染细节。
 
 ## 词汇映射

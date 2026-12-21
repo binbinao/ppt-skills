@@ -12,7 +12,8 @@
 
 ## 在 deck flow 中的边界
 
-- `grill-with-brief` 到 `to-slide-tickets` 尽量保持在同一 context window，不要 compact 或 clear，让 brief、spec 和 tickets 建立在同一组思考上。
+- `grill-with-brief` 到 `design-deck` 再到 `to-slide-tickets` 尽量保持在同一 context window，不要 compact 或 clear，让 brief、spec、设计决策和 tickets 建立在同一组思考上。
+- `design-deck` 的视觉方向变体在 `prototype/design-<direction>/` 中完成，选定方向后再把结论写回 `DESIGN.md`、`theme.yaml` 与 spec，然后进入 tickets。
 - 每个 `build-deck` 使用 fresh session 和对应 ticket。
 - 在 clear 之前运行 `deck-retro`；clear 之后让它读取 session log。
 - `storyboard` 原型通常在独立 session 或目录中完成，用 `/handoff` 把 verdict 带回来。

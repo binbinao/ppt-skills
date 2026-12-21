@@ -2,12 +2,37 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
+from yaml.constructor import SafeConstructor
+
+
+class _FrontmatterLoader(yaml.SafeLoader):
+    """按 YAML 1.2 习惯读取 frontmatter，避免把 60:40 解析成六十进制整数。"""
+
+
+def _construct_colon_int(loader: yaml.Loader, node: yaml.Node) -> int | str:
+    value = loader.construct_scalar(node)
+    if ":" in value:
+        return value
+    return SafeConstructor.construct_yaml_int(loader, node)
+
+
+def _construct_colon_float(loader: yaml.Loader, node: yaml.Node) -> float | str:
+    value = loader.construct_scalar(node)
+    if ":" in value:
+        return value
+    return SafeConstructor.construct_yaml_float(loader, node)
+
+
+_FrontmatterLoader.add_constructor("tag:yaml.org,2002:int", _construct_colon_int)
+_FrontmatterLoader.add_constructor("tag:yaml.org,2002:float", _construct_colon_float)
+
 
 SLIDE_TYPES = {
     "title",
@@ -19,6 +44,10 @@ SLIDE_TYPES = {
     "two_column",
     "table",
     "image",
+    "image_text",
+    "cards",
+    "process",
+    "metrics",
     "chart",
     "closing",
 }
@@ -31,6 +60,10 @@ CONTENT_TYPES = {
     "two_column",
     "table",
     "image",
+    "image_text",
+    "cards",
+    "process",
+    "metrics",
     "chart",
 }
 
@@ -43,7 +76,15 @@ DEFAULT_THEME: dict[str, Any] = {
         "muted": "#4B5563",
         "accent": "#2563EB",
         "on_accent": "#FFFFFF",
+        "border": "#E2E8F0",
         "series": ["#2563EB", "#0EA5E9", "#F59E0B", "#10B981", "#8B5CF6"],
+    },
+    "layout": {
+        "margin_x": 0.7,
+        "gap": 0.5,
+        "card_gap": 0.35,
+        "card_padding": 0.3,
+        "card_radius": 0.12,
     },
     "fonts": {"heading": "PingFang SC", "body": "PingFang SC"},
     "sizes": {
@@ -87,6 +128,10 @@ class DeckConfig:
     max_table_rows: int | None = 7
     max_table_cell_chars: int | None = 40
     max_title_lines: int | None = 2
+    max_low_density_ratio: float | None = 0.15
+    max_consecutive_text_pages: int | None = 2
+    min_visual_page_ratio: float | None = 0.4
+    min_bullet_chars: float | None = 12.0
 
 
 @dataclass(frozen=True)
@@ -159,6 +204,38 @@ def _parse_check_limit(checks: dict[str, Any], key: str, default: int) -> int | 
     return value
 
 
+def _parse_check_ratio(checks: dict[str, Any], key: str, default: float) -> float | None:
+    if key not in checks:
+        return default
+    value = checks[key]
+    if value is None or value is False:
+        return None
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or not 0.0 <= float(value) <= 1.0
+    ):
+        raise DeckError(f"deck.yaml 的 checks.{key} 必须是 0 到 1 之间的数字、false 或 null")
+    return float(value)
+
+
+def _parse_check_positive_number(checks: dict[str, Any], key: str, default: float) -> float | None:
+    if key not in checks:
+        return default
+    value = checks[key]
+    if value is None or value is False:
+        return None
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or float(value) <= 0
+    ):
+        raise DeckError(f"deck.yaml 的 checks.{key} 必须是正数、false 或 null")
+    return float(value)
+
+
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     out = dict(base)
     for key, val in override.items():
@@ -178,10 +255,19 @@ def load_workspace(root: str | Path = ".") -> Workspace:
     if not isinstance(raw, dict):
         raise DeckError("deck.yaml 必须是 YAML mapping")
 
+    theme_path = path / "theme.yaml"
+    theme_raw: dict[str, Any] = {}
+    if theme_path.exists():
+        loaded = yaml.safe_load(theme_path.read_text(encoding="utf-8")) or {}
+        if not isinstance(loaded, dict):
+            raise DeckError("theme.yaml 必须是 YAML mapping")
+        theme_raw = loaded
+
     checks = raw.get("checks") or {}
     if not isinstance(checks, dict):
         raise DeckError("deck.yaml 的 checks 必须是 mapping")
 
+    legacy_theme = "layout" not in theme_raw
     config = DeckConfig(
         name=str(raw.get("name", "deck")),
         title=str(raw.get("title", "")),
@@ -195,15 +281,20 @@ def load_workspace(root: str | Path = ".") -> Workspace:
         max_table_rows=_parse_check_limit(checks, "max_table_rows", 7),
         max_table_cell_chars=_parse_check_limit(checks, "max_table_cell_chars", 40),
         max_title_lines=_parse_check_limit(checks, "max_title_lines", 2),
+        max_low_density_ratio=_parse_check_ratio(
+            checks, "max_low_density_ratio", None if legacy_theme else 0.15
+        ),
+        max_consecutive_text_pages=_parse_check_limit(
+            checks, "max_consecutive_text_pages", None if legacy_theme else 2
+        ),
+        min_visual_page_ratio=_parse_check_ratio(
+            checks, "min_visual_page_ratio", None if legacy_theme else 0.4
+        ),
+        min_bullet_chars=_parse_check_positive_number(
+            checks, "min_bullet_chars", None if legacy_theme else 12.0
+        ),
     )
 
-    theme_path = path / "theme.yaml"
-    theme_raw: dict[str, Any] = {}
-    if theme_path.exists():
-        loaded = yaml.safe_load(theme_path.read_text(encoding="utf-8")) or {}
-        if not isinstance(loaded, dict):
-            raise DeckError("theme.yaml 必须是 YAML mapping")
-        theme_raw = loaded
     theme = _deep_merge(DEFAULT_THEME, theme_raw)
     return Workspace(root=path, config=config, theme=theme)
 
@@ -225,6 +316,82 @@ def parse_bullets(body: str) -> list[tuple[int, str]]:
         level = 1 if indent >= 2 else 0
         items.append((level, match.group(2).strip()))
     return items
+
+
+def is_bullet_body(body: str) -> bool:
+    """判断卡片正文是否全部由列表项组成。"""
+    lines = [line for line in body.splitlines() if line.strip()]
+    return bool(lines) and all(re.match(r"^\s*-\s+", line) for line in lines)
+
+
+def card_columns(slide: Slide) -> int:
+    """读取 cards 的列数，缺省为 3。"""
+    return int(slide.value("columns", 3))
+
+
+def image_text_settings(slide: Slide) -> tuple[str, float]:
+    """读取 image_text 的图片位置与比例，缺省 left 与 45。"""
+    side = str(slide.value("image_side", "left") or "left").strip()
+    ratio = float(slide.value("image_ratio", 45))
+    return side, ratio
+
+
+def process_direction(slide: Slide) -> str:
+    """读取 process 的方向，缺省 horizontal。"""
+    return str(slide.value("direction", "horizontal") or "horizontal").strip()
+
+
+def parse_process_steps(body: str) -> list[tuple[str, str]]:
+    """把 process 正文解析为 (步骤标题, 一行说明) 列表。"""
+    return [(heading.strip(), note.strip()) for heading, note in parse_sections(body)]
+
+
+def parse_metrics_items(body: str) -> list[tuple[str, str, str]]:
+    """把 metrics 正文解析为 (数值, 标签, 可选说明) 列表。"""
+    items: list[tuple[str, str, str]] = []
+    for line in body.splitlines():
+        if not line.strip():
+            continue
+        match = re.match(r"^\s*-\s+(.*)$", line)
+        if not match:
+            raise ValueError("metrics 正文每行必须写成 `- 数值 | 标签 | 可选说明`")
+        parts = [part.strip() for part in match.group(1).split("|")]
+        if len(parts) not in (2, 3):
+            raise ValueError("metrics 每行需要 2 或 3 列：数值 | 标签 | 可选说明")
+        value, label = parts[0], parts[1]
+        note = parts[2] if len(parts) == 3 else ""
+        if not value or not label:
+            raise ValueError("metrics 每条需要非空数值和标签")
+        items.append((value, label, note))
+    return items
+
+
+def two_column_settings(slide: Slide) -> tuple[float, str]:
+    """读取 two_column 的左栏比例与 variant，缺省 50:50 与 plain。"""
+    raw = slide.value("ratio", "50:50")
+    if raw is None:
+        raw = "50:50"
+    if not isinstance(raw, str):
+        raise ValueError("two_column 的 ratio 必须写成 左:右，例如 60:40")
+    parts = raw.strip().split(":")
+    if len(parts) != 2:
+        raise ValueError("two_column 的 ratio 必须写成 左:右，例如 60:40")
+    try:
+        left = float(parts[0])
+        right = float(parts[1])
+    except ValueError as exc:
+        raise ValueError("two_column 的 ratio 两栏都必须是数值") from exc
+    if (
+        not math.isfinite(left)
+        or not math.isfinite(right)
+        or abs(left + right - 100.0) > 0.01
+        or not 30.0 <= left <= 70.0
+    ):
+        raise ValueError("two_column 的 ratio 必须位于 30:70 至 70:30 之间且两栏合计 100")
+    variant = str(slide.value("variant", "plain") or "plain").strip()
+    if variant not in {"plain", "panel"}:
+        raise ValueError("two_column 的 variant 只能是 plain 或 panel")
+    return left, variant
 
 
 def parse_sections(body: str) -> list[tuple[str, str]]:
@@ -326,7 +493,7 @@ def parse_slide(path: Path, index: int) -> Slide:
     if not match:
         raise SlideError(path, "缺少 YAML frontmatter（文件需以 --- 开始和结束）")
     try:
-        meta = yaml.safe_load(match.group(1)) or {}
+        meta = yaml.load(match.group(1), Loader=_FrontmatterLoader) or {}
     except yaml.YAMLError as exc:
         raise SlideError(path, f"frontmatter YAML 解析失败：{exc}") from exc
     if not isinstance(meta, dict):
@@ -345,7 +512,20 @@ def parse_slide(path: Path, index: int) -> Slide:
 
 def _validate_slide(slide: Slide) -> None:
     path, t = slide.path, slide.type
-    if t in {"title", "section", "bullets", "statement", "two_column", "table", "chart", "closing"}:
+    if t in {
+        "title",
+        "section",
+        "bullets",
+        "statement",
+        "two_column",
+        "table",
+        "image_text",
+        "cards",
+        "process",
+        "metrics",
+        "chart",
+        "closing",
+    }:
         if not slide.title:
             raise SlideError(path, f"type {t} 需要非空的 title")
     if t == "big_number":
@@ -360,6 +540,10 @@ def _validate_slide(slide: Slide) -> None:
         if not parse_bullets(slide.body):
             raise SlideError(path, "type bullets 的正文需要至少一条要点")
     if t == "two_column":
+        try:
+            two_column_settings(slide)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
         sections = parse_sections(slide.body)
         if len(sections) != 2:
             raise SlideError(path, f"type two_column 需要恰好两个 ## 分栏，得到 {len(sections)} 个")
@@ -382,6 +566,34 @@ def _validate_slide(slide: Slide) -> None:
     if t == "image":
         if not slide.value("image"):
             raise SlideError(path, "type image 需要 image 字段（相对工作区根的路径）")
+    if t == "image_text":
+        if not slide.value("image"):
+            raise SlideError(path, "type image_text 需要 image 字段（相对工作区根的路径）")
+        side = str(slide.value("image_side", "left") or "left").strip()
+        if side not in {"left", "right"}:
+            raise SlideError(path, "image_side 只能是 left 或 right")
+        ratio = slide.value("image_ratio", 45)
+        if (
+            isinstance(ratio, bool)
+            or not isinstance(ratio, (int, float))
+            or not 35 <= float(ratio) <= 55
+        ):
+            raise SlideError(path, "image_ratio 必须是 35 到 55 之间的数值")
+        if not parse_bullets(slide.body):
+            raise SlideError(path, "type image_text 的正文需要至少一条要点")
+    if t == "cards":
+        columns = slide.value("columns", 3)
+        if isinstance(columns, bool) or not isinstance(columns, int) or columns not in {2, 3, 4}:
+            raise SlideError(path, "cards 的 columns 只能是 2、3 或 4")
+    if t == "process":
+        direction = process_direction(slide)
+        if direction not in {"horizontal", "vertical"}:
+            raise SlideError(path, "process 的 direction 只能是 horizontal 或 vertical")
+    if t == "metrics":
+        try:
+            parse_metrics_items(slide.body)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
 
 
 def iter_slide_files(workspace: Workspace) -> list[Path]:

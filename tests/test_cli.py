@@ -41,6 +41,32 @@ class CliTests(WorkspaceCase):
         self.assertFalse(payload["ok"])
         self.assertGreater(payload["errors"], 0)
 
+    def test_check_warning_passes_and_low_density_error_fails(self) -> None:
+        for path in (self.root / "slides").glob("*.md"):
+            path.unlink()
+        self.write_slide("01-title.md", "---\ntype: title\ntitle: 封面\nnotes: n\n---\n\n")
+        self.write_slide("02-bullets.md", "---\ntype: bullets\ntitle: 要点\nclaim: 要点主张\nnotes: n\n---\n\n- 短\n")
+        self.write_slide("03-closing.md", "---\ntype: closing\ntitle: 结尾\nnotes: n\n---\n\n")
+        buffer = StringIO()
+        with redirect_stdout(buffer):
+            code = main(["check", str(self.root), "--json"])
+        self.assertEqual(code, 0)
+        payload = json.loads(buffer.getvalue())
+        self.assertTrue(payload["ok"])
+        self.assertGreater(payload["warnings"], 0)
+        for path in (self.root / "slides").glob("*.md"):
+            path.unlink()
+        self.write_slide("01-title.md", "---\ntype: title\ntitle: 封面\nnotes: n\n---\n\n")
+        self.write_slide("02-section.md", "---\ntype: section\ntitle: 一\nnotes: n\n---\n\n")
+        self.write_slide("03-section.md", "---\ntype: section\ntitle: 二\nnotes: n\n---\n\n")
+        buffer = StringIO()
+        with redirect_stdout(buffer):
+            code = main(["check", str(self.root), "--json"])
+        self.assertEqual(code, 1)
+        payload = json.loads(buffer.getvalue())
+        self.assertFalse(payload["ok"])
+        self.assertTrue(any(issue["code"] == "low-density-ratio" for issue in payload["issues"]))
+
     def test_build_and_failure_exit_codes(self) -> None:
         with redirect_stdout(StringIO()):
             self.assertEqual(main(["build", str(self.root)]), 0)

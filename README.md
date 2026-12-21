@@ -71,9 +71,10 @@ deckkit render
 1. 运行 `/setup-deck-skills` 检查字体、deckkit 与预览工具
 2. 运行 `/grill-with-brief`，把受众、目标与约束写进 `BRIEF.md`
 3. 运行 `/to-deck-spec`，收束故事弧线与逐页计划
-4. 运行 `/to-slide-tickets`，拆成逐页垂直切片
-5. 按 ticket 运行 `/build-deck`，或运行 `/build-deck-spec` 并行推进整份 spec
-6. 由 `deck-review` 做双轴评审，由 `deck-package` 整理交付证据，再用 `/deck-retro` 回顾
+4. 运行 `/design-deck`，选择视觉方向并填写逐页设计字段
+5. 运行 `/to-slide-tickets`，拆成逐页垂直切片
+6. 按 ticket 运行 `/build-deck`，或运行 `/build-deck-spec` 并行推进整份 spec
+7. 由 `deck-review` 做双轴评审，由 `deck-package` 整理交付证据，再用 `/deck-retro` 回顾
 
 复现完整示例的检查与渲染：
 
@@ -84,6 +85,14 @@ deckkit render
 ```
 
 生成结果位于 `examples/showcase-deck/dist/`；已提交的成品副本位于 `examples/showcase-deck/final/`，包含 `.pptx`、`.pdf` 与预览拼图。
+
+设计阶段示例位于 [`examples/design-stage-deck`](./examples/design-stage-deck)，展示已填写的 spec 设计列、带 `**Design:**` 的 ticket 以及 `image_text`、`cards`、`process`、`metrics`、`two_column` 页面：
+
+```bash
+cd examples/design-stage-deck
+deckkit check
+deckkit render
+```
 
 视觉预览依赖 LibreOffice `soffice` 与 poppler `pdftoppm`。没有这些工具时仍可执行 `deckkit check` 与 `deckkit build`，但不能声称视觉验证通过。
 
@@ -96,7 +105,8 @@ flowchart LR
   P --> B
   B --> C{跨 session?}
   C -->|是| D["/to-deck-spec"]
-  D --> E["/to-slide-tickets"]
+  D --> DD["/design-deck"]
+  DD --> E["/to-slide-tickets"]
   E --> F1["/build-deck<br/>每 ticket fresh session"]
   E --> F2["/build-deck-spec<br/>按 task graph 并行"]
   C -->|否| F1
@@ -122,6 +132,7 @@ flowchart LR
 | deck | [`setup-deck-skills`](./skills/deck/setup-deck-skills/SKILL.md) | 首次装配 deck 工作区、deckkit 与预览工具 |
 | deck | [`grill-with-brief`](./skills/deck/grill-with-brief/SKILL.md) | 通过访谈把演示需求写入 BRIEF、GLOSSARY 与 ADR |
 | deck | [`to-deck-spec`](./skills/deck/to-deck-spec/SKILL.md) | 把当前对话收束成可构建的 deck spec |
+| deck | [`design-deck`](./skills/deck/design-deck/SKILL.md) | 选择视觉方向并填写 spec 的逐页设计字段 |
 | deck | [`to-slide-tickets`](./skills/deck/to-slide-tickets/SKILL.md) | 把 spec 拆成逐页垂直切片与 blockers |
 | deck | [`build-deck`](./skills/deck/build-deck/SKILL.md) | 按单个 ticket 构建页面并完成检查、渲染与评审 |
 | deck | [`build-deck-spec`](./skills/deck/build-deck-spec/SKILL.md) | 按 task graph 并行构建整份 spec，在 integration branch 上收尾 |

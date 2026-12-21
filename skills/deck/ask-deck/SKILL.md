@@ -17,7 +17,7 @@ disable-model-invocation: true
 1. **`/grill-with-brief`**：通过访谈打磨演示需求。在 deck 工作区中工作时从这里开始。它是有状态的，会把学到的内容保存在 `BRIEF.md`、`GLOSSARY.md` 和 ADR 中。
 2. **分支**：能否在对话里解决所有问题？如果某个问题需要可运行的答案（故事线是否成立、版式是否让人一眼看懂），通过 **`/storyboard`** 绕行，并用 **`/handoff`** 在两个方向桥接。原型住在 `prototype/<name>/` 或独立 branch，答案折回主流程。
 3. **分支**：这是跨 session 的构建吗？
-   - **是**：先用 **`/to-deck-spec`** 把对话收束成 spec，再用 **`/to-slide-tickets`** 拆成逐页垂直切片，每个 ticket 标明 blockers。然后：
+   - **是**：先用 **`/to-deck-spec`** 把对话收束成 spec，再用 **`/design-deck`** 选择视觉方向并填写逐页设计，再用 **`/to-slide-tickets`** 拆成逐页垂直切片，每个 ticket 标明 blockers。然后：
      - 逐个 ticket 运行 **`/build-deck`**，ticket 之间用 `/clear` 清空 context。
      - 或运行 **`/build-deck-spec`**，把 tickets 当作 task graph，在 ready frontier 上并行启动 builder subagents，最后在 integration branch 上统一审查。
    - **否**：在当前 context window 里直接运行 **`/build-deck`**。
@@ -27,7 +27,7 @@ disable-model-invocation: true
 
 ### Context 卫生
 
-从 `/grill-with-brief` 到 `/to-slide-tickets` 尽量留在同一个未中断的 context window 中，让访谈、spec 和 tickets 建立在同一组思考上。之后每个 `/build-deck` 从 fresh session 开始，只带着对应 ticket 工作。在 clear 之前运行 `/deck-retro`；clear 之后改为让它读取 session log。
+从 `/grill-with-brief` 到 `/design-deck` 再到 `/to-slide-tickets` 尽量留在同一个未中断的 context window 中，让访谈、spec、设计决策和 tickets 建立在同一组思考上。之后每个 `/build-deck` 从 fresh session 开始，只带着对应 ticket 工作。在 clear 之前运行 `/deck-retro`；clear 之后改为让它读取 session log。
 
 ## 入口匝道
 
@@ -43,7 +43,7 @@ disable-model-invocation: true
 两个 model-invoked reference 在其他 skills 下层运行，是各自词汇的 single source of truth。问题在**词语**而不是流程时直接使用它们。
 
 - **`/narrative-modeling`**：打磨受众、消息、术语与主张。挑战模糊或过载用语，把难逆转的叙事与格式决策记录为 ADR，维护 `GLOSSARY.md` 与 `BRIEF.md`。
-- **`/deck-design`**：slide system 的 deep-module 词汇，包括 theme token、layout primitive、renderer adapter，以及内容与渲染之间的 seam。
+- **`/deck-design`**：slide system 的 deep-module 词汇，包括 theme token、layout primitive、renderer adapter，以及内容与渲染之间的 seam。单份 deck 的视觉方向与逐页设计使用 `/design-deck`。
 
 ## 独立 skills
 

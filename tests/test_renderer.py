@@ -57,6 +57,45 @@ class RendererTests(WorkspaceCase):
         picture = next(shape for shape in prs.slides[1].shapes if shape.shape_type == 13)
         self.assertEqual(picture._element.nvPicPr.cNvPr.get("descr"), "示意图")
 
+    def test_image_text_and_cards_slides_build(self) -> None:
+        assets = self.root / "assets"
+        Image.new("RGB", (800, 450), (37, 99, 235)).save(assets / "pic.png")
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: image_text\ntitle: 图文页\nclaim: 图片配文\nnotes: n\n"
+            "image: assets/pic.png\nalt: 流程截图\ncaption: 流程说明\nimage_side: left\nimage_ratio: 45\n---\n"
+            "- 要点一\n- 要点二\n",
+        )
+        self.write_slide(
+            "03-two-column.md",
+            "---\ntype: cards\ntitle: 卡片页\nclaim: 并列维度\nnotes: n\ncolumns: 3\n---\n"
+            "## 一\n短说明\n\n## 二\n- 要点一\n- 要点二\n\n## 三\n第三块说明\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        picture = next(shape for shape in prs.slides[1].shapes if shape.shape_type == 13)
+        self.assertEqual(picture._element.nvPicPr.cNvPr.get("descr"), "流程截图")
+        texts = [shape.text_frame.text for shape in prs.slides[1].shapes if shape.has_text_frame]
+        self.assertTrue(any("要点一" in text for text in texts))
+        card_texts = [shape.text_frame.text for shape in prs.slides[2].shapes if shape.has_text_frame]
+        for text in ("一", "二", "三", "短说明", "要点一", "第三块说明"):
+            self.assertTrue(any(text in item for item in card_texts), text)
+
+    def test_image_side_changes_picture_position(self) -> None:
+        assets = self.root / "assets"
+        Image.new("RGB", (800, 450), (37, 99, 235)).save(assets / "pic.png")
+        base = (
+            "---\ntype: image_text\ntitle: 图文页\nclaim: 图片配文\nnotes: n\n"
+            "image: assets/pic.png\nalt: 图示\nimage_side: {side}\n---\n- 要点\n"
+        )
+        self.write_slide("02-bullets.md", base.format(side="left"))
+        self.write_slide("03-two-column.md", base.format(side="right"))
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        left_pos = next(s.left for s in prs.slides[1].shapes if s.shape_type == 13)
+        right_pos = next(s.left for s in prs.slides[2].shapes if s.shape_type == 13)
+        self.assertLess(left_pos, right_pos)
+
     def test_image_explicit_alt_overrides_caption(self) -> None:
         assets = self.root / "assets"
         Image.new("RGB", (800, 450), (37, 99, 235)).save(assets / "cover.png")
@@ -107,6 +146,35 @@ class RendererTests(WorkspaceCase):
         self.assertEqual(chart.plots[0].data_labels.number_format, '0.0"%"')
         texts = [shape.text_frame.text for shape in prs.slides[4].shapes if shape.has_text_frame]
         self.assertIn("来源：示例数据", texts)
+
+    def test_process_metrics_and_panel_two_column_build(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: process\ntitle: 流程\nclaim: 三步完成\nnotes: n\ndirection: horizontal\n---\n"
+            "## 收集\n说明一\n\n## 判断\n说明二\n\n## 输出\n说明三\n",
+        )
+        self.write_slide(
+            "03-two-column.md",
+            "---\ntype: metrics\ntitle: 指标\nclaim: 两个指标\nsource: 示例数据\nnotes: n\n---\n"
+            "- 42 | 指标\n- 18% | 占比 | 说明\n",
+        )
+        self.write_slide(
+            "04-big-number.md",
+            "---\ntype: two_column\ntitle: 双栏\nclaim: 比例与面板\nnotes: n\n"
+            "ratio: 60:40\nvariant: panel\n---\n## 左侧\n- 要点一\n\n## 右侧\n- 要点二\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        process_texts = [shape.text_frame.text for shape in prs.slides[1].shapes if shape.has_text_frame]
+        for text in ("收集", "判断", "输出", "说明一", "说明二", "说明三"):
+            self.assertIn(text, process_texts)
+        self.assertEqual(sum(1 for text in process_texts if text in {"1", "2", "3"}), 3)
+        metrics_texts = [shape.text_frame.text for shape in prs.slides[2].shapes if shape.has_text_frame]
+        for text in ("42", "指标", "18%", "占比", "说明", "来源：示例数据"):
+            self.assertIn(text, metrics_texts)
+        two_column_texts = [shape.text_frame.text for shape in prs.slides[3].shapes if shape.has_text_frame]
+        for text in ("左侧", "右侧", "要点一", "要点二"):
+            self.assertTrue(any(text in item for item in two_column_texts), text)
 
     @unittest.skipUnless(shutil.which("soffice") and shutil.which("pdftoppm"), "需要 LibreOffice 与 poppler")
     def test_preview_renders_pngs(self) -> None:

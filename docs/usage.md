@@ -35,10 +35,11 @@ my-deck/
 
 1. `/grill-with-brief` 确定受众、目标、throughline 与约束。
 2. `/to-deck-spec` 把对话收束成逐页计划。
-3. `/to-slide-tickets` 拆成逐页 ticket。
-4. `/build-deck` 或 `/build-deck-spec` 按 ticket 构建页面。
-5. 每页运行 `deckkit check` 与 `deckkit render`，实际查看 `dist/png/slide-*.png`。
-6. 用 `/deck-review` 做 Brief/Spec 与 Design/Standards 双轴评审。
+3. `/design-deck` 选择视觉方向并填写 spec 的逐页设计字段。
+4. `/to-slide-tickets` 拆成逐页 ticket。
+5. `/build-deck` 或 `/build-deck-spec` 按 ticket 构建页面。
+6. 每页运行 `deckkit check` 与 `deckkit render`，实际查看 `dist/png/slide-*.png`。
+7. 用 `/deck-review` 做 Brief/Spec 与 Design/Standards 双轴评审。
 
 slide 文件的基本结构：
 
@@ -179,6 +180,10 @@ checks:
   max_table_rows: 7
   max_table_cell_chars: 40
   max_title_lines: 2
+  max_low_density_ratio: 0.15
+  max_consecutive_text_pages: 2
+  min_visual_page_ratio: 0.4
+  min_bullet_chars: 12
 ```
 
 规则：
@@ -189,8 +194,12 @@ checks:
 | `max_table_rows` | `7` | 表格最大行数，含表头 |
 | `max_table_cell_chars` | `40` | 单元格宽度估算上限；全角字符为 1，半角字符约 0.55 |
 | `max_title_lines` | `2` | 标题最大估算行数 |
+| `max_low_density_ratio` | `0.15` | 低密度页面（`section`、`statement`、`quote`、`big_number`）数量上限比例；总页数不含 `title` 与 `closing`，超过 `ceil(总页数 * 阈值)` 报 `low-density-ratio` error |
+| `max_consecutive_text_pages` | `2` | 连续纯文字内容页（`bullets`、`two_column`）上限，超过报 `consecutive-text-pages` warning |
+| `min_visual_page_ratio` | `0.4` | 内容页不少于 4 页时，硬视觉载体页（`chart`、`table`、`image`、`image_text`、`cards`、`process`、`metrics`）占比下限，低于报 `visual-page-ratio` warning |
+| `min_bullet_chars` | `12` | `bullets` 与 `two_column` 单个要点宽度估算下限，短于报 `short-bullet` warning |
 
-字段缺省时使用默认值；显式写 `false` 或 `null` 关闭该项；写正整数覆盖阈值。例如 10 分钟档 deck 可以设置 `max_bullets: 5` 来把 `DESIGN.md` 中的密度要求交给确定性检查。
+字段缺省时使用默认值；显式写 `false` 或 `null` 关闭该项；写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。例如 10 分钟档 deck 可以设置 `max_bullets: 5` 来把 `DESIGN.md` 中的密度要求交给确定性检查。warning 不阻断 `deckkit check` 通过，error 会阻断。
 
 > 注意：`max_table_cell_chars: false` 会关闭单元格长度 warning，但 `table-overflow` 与 `max_table_rows` 是独立检查，需要分别关闭。
 
@@ -229,6 +238,10 @@ deckkit render             # 生成 PDF 与 dist/png/slide-*.png
 | `table-too-dense` | 表格行数超过 `max_table_rows` | 拆分表格或减少行数 |
 | `table-overflow` | 表格估算总高度超过可用内容区 | 缩短单元格、减少列数或拆成两页 |
 | `table-cell-long` | 单元格宽度估算超过阈值（warning） | 缩短单元格内容或移到 notes |
+| `low-density-ratio` | 低密度页面超过比例上限 | 合并或改写低密度页面，或调整 `checks.max_low_density_ratio` |
+| `consecutive-text-pages` | 连续纯文字内容页超过上限（warning） | 插入图表、过程、指标或视觉页，或调整 `checks.max_consecutive_text_pages` |
+| `visual-page-ratio` | 硬视觉载体页占比低于阈值（warning） | 把部分内容改用图表、表格、流程、指标或图示，或调整 `checks.min_visual_page_ratio` |
+| `short-bullet` | 要点宽度估算低于阈值（warning） | 合并短要点或补充必要信息，或调整 `checks.min_bullet_chars` |
 | `missing-image` | `image` 路径不存在 | 检查 `assets/` 路径与文件名 |
 | `invalid-font` | 字体字段为空或不是字符串 | 在 `theme.yaml` 填写本机可用字体 |
 | `small-font` | 正文字号或 `sizes.table` 小于 `min_font_pt` | 放大字号或调整 `min_font_pt` |
@@ -239,7 +252,8 @@ deckkit render             # 生成 PDF 与 dist/png/slide-*.png
 ## 9. 兼容性与验证
 
 - 新增的 `sizes.table`、`caption`、`source`、`alt`、`unit`、`x_label`、`y_label`、`number_format` 全部可选；旧工作区无需迁移。
+- 节奏检查字段 `max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars` 在包含 `layout` 区块的新主题中缺省启用；没有 `layout` 的旧格式主题保持旧检查行为，默认不启用这四项节奏检查，避免旧 deck 升级后被新规则阻断；显式配置 `checks` 时按配置生效。新工作区模板已包含 `layout`，无需迁移。
 - 未设置 `sizes.table` 的旧主题继续使用 `sizes.column`。
-- `examples/showcase-deck` 保持旧格式，作为向后兼容回归样本。
+- `examples/showcase-deck` 保持旧格式，作为向后兼容回归样本；`examples/design-stage-deck` 展示设计阶段 spec 字段、ticket 契约与新增视觉载体的完整示例。
 - 修改 slide 后至少运行 `deckkit check`；有视觉改动时运行 `deckkit render` 并实际查看 PNG。
 - 修改 `deckkit` 格式、检查规则或模板后，同步更新 `skills/deck/claim-first/SLIDE-FORMAT.md` 与 `tests/`。

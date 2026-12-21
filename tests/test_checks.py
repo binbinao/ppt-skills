@@ -17,7 +17,129 @@ class ChecksTests(WorkspaceCase):
 
     def _set_checks(self, yaml_block: str) -> None:
         config = self.root / "deck.yaml"
-        config.write_text(config.read_text(encoding="utf-8") + "\nchecks:\n" + yaml_block, encoding="utf-8")
+        base = config.read_text(encoding="utf-8").split("\nchecks:", 1)[0].rstrip()
+        config.write_text(base + "\nchecks:\n" + yaml_block, encoding="utf-8")
+
+    def _clear_slides(self) -> None:
+        for path in (self.root / "slides").glob("*.md"):
+            path.unlink()
+
+    def _replace_deck(self, types: list[str]) -> None:
+        self._clear_slides()
+        bodies = {
+            "title": "---\ntype: title\ntitle: 封面\nnotes: n\n---\n\n",
+            "closing": "---\ntype: closing\ntitle: 结尾\nnotes: n\n---\n\n",
+            "section": "---\ntype: section\ntitle: 过渡页\nnotes: n\n---\n\n",
+            "statement": "---\ntype: statement\ntitle: 观点\ntext: 一句话\nclaim: 一句话主张\nnotes: n\n---\n\n",
+            "quote": "---\ntype: quote\ntitle: 引语\nquote: 引用内容\nattribution: 某人\nclaim: 引用说明\nnotes: n\n---\n\n",
+            "big_number": "---\ntype: big_number\ntitle: 数字\nclaim: 数字主张\nvalue: 42%\nlabel: 指标\nnotes: n\n---\n\n",
+            "bullets": "---\ntype: bullets\ntitle: 要点\nclaim: 要点主张\nnotes: n\n---\n\n- 这是一条足够长的要点内容\n",
+            "two_column": "---\ntype: two_column\ntitle: 双栏\nclaim: 双栏主张\nnotes: n\n---\n\n## 左栏\n- 这是一条足够长的要点内容\n\n## 右栏\n- 这是一条足够长的要点内容\n",
+            "process": "---\ntype: process\ntitle: 流程\nclaim: 流程主张\nnotes: n\ndirection: horizontal\n---\n\n## 开始\n说明一\n\n## 结束\n说明二\n",
+            "metrics": "---\ntype: metrics\ntitle: 指标\nclaim: 指标主张\nnotes: n\nsource: 内部数据\n---\n\n- 42% | 指标一 | 说明\n- 18% | 指标二 | 说明\n",
+            "table": "---\ntype: table\ntitle: 表格\nclaim: 表格主张\nnotes: n\n---\n\n| 列 A | 列 B |\n| --- | --- |\n| 内容 | 内容 |\n",
+            "chart": "---\ntype: chart\ntitle: 图表\nclaim: 图表主张\nnotes: n\nsource: 内部数据\n---\n\n| 类别 | 数值 |\n| --- | --- |\n| A | 1 |\n| B | 2 |\n",
+            "cards": "---\ntype: cards\ntitle: 卡片\nclaim: 卡片主张\nnotes: n\ncolumns: 2\n---\n\n## 一\n- 这是一条足够长的要点内容\n\n## 二\n- 这是一条足够长的要点内容\n",
+            "image": "---\ntype: image\ntitle: 图片\nclaim: 图片主张\nnotes: n\nimage: assets/pic.png\n---\n\n",
+            "image_text": "---\ntype: image_text\ntitle: 图文\nclaim: 图文主张\nnotes: n\nimage: assets/pic.png\nalt: 配图说明\ncaption: 图注\n---\n\n- 这是一条足够长的要点内容\n",
+        }
+        if "image" in types or "image_text" in types:
+            (self.root / "assets").mkdir(exist_ok=True)
+            (self.root / "assets" / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        for index, slide_type in enumerate(types, 1):
+            self.write_slide(f"{index:02d}-{slide_type}.md", bodies[slide_type])
+
+    def test_low_density_ratio_counts_types_and_rounding(self) -> None:
+        self._replace_deck(["section", "statement", "quote", "big_number", "bullets", "bullets", "bullets"])
+        self._set_checks("  max_low_density_ratio: 0.3\n")
+        issue = next(issue for issue in self._issues() if issue.code == "low-density-ratio")
+        self.assertEqual(issue.severity, "error")
+
+    def test_low_density_ratio_boundary_and_excludes_title_and_closing(self) -> None:
+        self._replace_deck(["section", "bullets"])
+        self.assertNotIn("low-density-ratio", self._codes())
+        self._replace_deck(["section", "section", "bullets"])
+        self.assertIn("low-density-ratio", self._codes())
+        self._replace_deck(["title", "closing", "section", "statement", "bullets", "bullets", "process", "table"])
+        self.assertIn("low-density-ratio", self._codes())
+
+    def test_consecutive_text_pages_warning_boundary_and_reset(self) -> None:
+        self._replace_deck(["bullets", "bullets"])
+        self.assertNotIn("consecutive-text-pages", self._codes())
+        self._replace_deck(["bullets", "two_column", "bullets"])
+        issue = next(issue for issue in self._issues() if issue.code == "consecutive-text-pages")
+        self.assertEqual(issue.severity, "warning")
+        self._replace_deck(["bullets", "bullets", "section", "bullets", "bullets"])
+        self.assertNotIn("consecutive-text-pages", self._codes())
+
+    def test_visual_page_ratio_boundaries_and_few_content_pages(self) -> None:
+        self._replace_deck(["title", "bullets", "bullets", "bullets", "closing"])
+        self.assertNotIn("visual-page-ratio", self._codes())
+        self._replace_deck(["bullets", "process", "metrics", "bullets"])
+        self.assertNotIn("visual-page-ratio", self._codes())
+        self._replace_deck(["bullets", "bullets", "bullets", "process", "metrics"])
+        self.assertNotIn("visual-page-ratio", self._codes())
+        self._replace_deck(["bullets", "process", "bullets", "bullets"])
+        issue = next(issue for issue in self._issues() if issue.code == "visual-page-ratio")
+        self.assertEqual(issue.severity, "warning")
+
+    def test_visual_page_ratio_counts_all_hard_visual_types(self) -> None:
+        self._set_checks("  min_visual_page_ratio: 0.8\n")
+        self._replace_deck(["bullets", "chart", "table", "image", "image_text", "cards", "process", "metrics"])
+        self.assertNotIn("visual-page-ratio", self._codes())
+
+    def test_short_bullet_boundary_and_width_units(self) -> None:
+        self._replace_deck(["bullets"])
+        self.assertNotIn("short-bullet", self._codes())
+        self.write_slide("01-bullets.md", "---\ntype: bullets\ntitle: 要点\nclaim: 要点主张\nnotes: n\n---\n\n- 这是一条足够长的要点内\n")
+        issue = next(issue for issue in self._issues() if issue.code == "short-bullet")
+        self.assertEqual(issue.severity, "warning")
+        self.write_slide("01-bullets.md", "---\ntype: bullets\ntitle: 要点\nclaim: 要点主张\nnotes: n\n---\n\n- " + "a" * 20 + "\n")
+        self.assertIn("short-bullet", self._codes())
+        self.write_slide("01-bullets.md", "---\ntype: bullets\ntitle: 要点\nclaim: 要点主张\nnotes: n\n---\n\n- " + "a" * 22 + "\n")
+        self.assertNotIn("short-bullet", self._codes())
+        self._replace_deck(["two_column"])
+        self.write_slide(
+            "01-two_column.md",
+            "---\ntype: two_column\ntitle: 双栏\nclaim: 双栏主张\nnotes: n\n---\n\n## 左栏\n- 这是一条足够长的要点内容\n\n## 右栏\n- 短\n",
+        )
+        self.assertIn("short-bullet", self._codes())
+
+    def test_rhythm_rules_disabled_with_false_and_null(self) -> None:
+        self._replace_deck(["section", "section", "bullets", "bullets", "bullets", "bullets"])
+        self.write_slide("06-bullets.md", "---\ntype: bullets\ntitle: 要点\nclaim: 要点主张\nnotes: n\n---\n\n- 短\n")
+        codes = self._codes()
+        for code in ("low-density-ratio", "consecutive-text-pages", "visual-page-ratio", "short-bullet"):
+            self.assertIn(code, codes)
+        for value in ("false", "null"):
+            self._set_checks(
+                f"  max_low_density_ratio: {value}\n"
+                f"  max_consecutive_text_pages: {value}\n"
+                f"  min_visual_page_ratio: {value}\n"
+                f"  min_bullet_chars: {value}\n"
+            )
+            issues = self._issues()
+            self.assertFalse(has_errors(issues), [issue.to_dict() for issue in issues])
+            codes = {issue.code for issue in issues}
+            for code in ("low-density-ratio", "consecutive-text-pages", "visual-page-ratio", "short-bullet"):
+                self.assertNotIn(code, codes)
+
+    def test_rhythm_check_numeric_overrides(self) -> None:
+        self._replace_deck(["section", "section", "bullets", "bullets", "bullets", "bullets"])
+        self._set_checks("  max_low_density_ratio: 0.5\n")
+        self.assertNotIn("low-density-ratio", self._codes())
+
+        self._replace_deck(["bullets", "bullets", "bullets"])
+        self._set_checks("  max_consecutive_text_pages: 3\n")
+        self.assertNotIn("consecutive-text-pages", self._codes())
+
+        self._replace_deck(["bullets", "process", "metrics", "bullets"])
+        self._set_checks("  min_visual_page_ratio: 0.6\n")
+        self.assertIn("visual-page-ratio", self._codes())
+
+        self._replace_deck(["bullets"])
+        self._set_checks("  min_bullet_chars: 20\n")
+        self.assertIn("short-bullet", self._codes())
 
     def test_template_passes(self) -> None:
         issues = self._issues()
@@ -88,6 +210,150 @@ class ChecksTests(WorkspaceCase):
             "---\ntype: image\ntitle: 缺图\nclaim: 图片应存在\nnotes: n\nimage: assets/nope.png\n---\n",
         )
         self.assertIn("missing-image", self._codes())
+
+    def test_theme_layout_tokens_and_border_validation(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: bullets\ntitle: 旧主题\nclaim: 缺省 token 保持兼容\nnotes: n\n---\n- 要点一\n- 要点二\n",
+        )
+        self.assertFalse(has_errors(self._issues()))
+        theme = self.root / "theme.yaml"
+        theme.write_text(
+            theme.read_text(encoding="utf-8") + "\nlayout:\n  margin_x: 1.0\n  gap: 0.6\n",
+            encoding="utf-8",
+        )
+        self.assertFalse(has_errors(self._issues()))
+        theme.write_text(
+            theme.read_text(encoding="utf-8").replace("margin_x: 1.0", "margin_x: -1"),
+            encoding="utf-8",
+        )
+        self.assertIn("invalid-layout", self._codes())
+        theme.write_text(
+            theme.read_text(encoding="utf-8")
+            .replace("margin_x: -1", "margin_x: 1.0")
+            .replace('accent: "#2563EB"', 'accent: "#2563EB"\n  border: nope'),
+            encoding="utf-8",
+        )
+        self.assertIn("invalid-color", self._codes())
+
+    def test_image_text_checks(self) -> None:
+        (self.root / "assets").mkdir(exist_ok=True)
+        (self.root / "assets" / "pic.png").write_bytes(b"not-an-image-needed-for-check")
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: image_text\ntitle: 图文页\nclaim: 图片配文\nnotes: n\n"
+            "image: assets/pic.png\n---\n- 要点一\n- 要点二\n",
+        )
+        codes = self._codes()
+        self.assertIn("missing-alt", codes)
+        self.assertNotIn("missing-image", codes)
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: image_text\ntitle: 图文页\nclaim: 图片配文\nnotes: n\n"
+            "image: assets/pic.png\nalt: 图示\n---\n"
+            + "\n".join(f"- 要点 {i}" for i in range(5))
+            + "\n",
+        )
+        self.assertIn("too-many-bullets", self._codes())
+        long_item = "- " + "这是一条很长的说明文字用来触发文字栏溢出检查" * 4
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: image_text\ntitle: 图文页\nclaim: 图片配文\nnotes: n\n"
+            "image: assets/pic.png\nalt: 图示\ncaption: 图片说明\n---\n"
+            + "\n".join([long_item] * 4)
+            + "\n",
+        )
+        self.assertIn("text-overflow", self._codes())
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: image_text\ntitle: 图文页\nclaim: 图片配文\nnotes: n\n"
+            "image: assets/nope.png\n---\n- 要点\n",
+        )
+        self.assertIn("missing-image", self._codes())
+
+    def test_cards_checks(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: cards\ntitle: 卡片页\nclaim: 并列维度\nnotes: n\ncolumns: 3\n---\n"
+            "## 一\n短说明\n\n## 二\n短说明\n",
+        )
+        codes = self._codes()
+        self.assertIn("card-count-mismatch", codes)
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: cards\ntitle: 卡片页\nclaim: 并列维度\nnotes: n\ncolumns: 2\n---\n"
+            "## 一\n\n## 二\n- 要点一\n- 要点二\n- 要点三\n",
+        )
+        codes = self._codes()
+        self.assertIn("empty-card", codes)
+        self.assertIn("too-many-bullets", codes)
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: cards\ntitle: 卡片页\nclaim: 并列维度\nnotes: n\ncolumns: 3\n---\n"
+            "## 这是一个非常长的卡片标题会超过一行\n短说明\n\n## 二\n"
+            + "很长的说明文字" * 90
+            + "\n\n## 三\n短说明\n",
+        )
+        codes = self._codes()
+        self.assertIn("card-title-long", codes)
+        self.assertIn("text-overflow", codes)
+
+    def test_process_checks(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: process\ntitle: 流程\nclaim: c\nnotes: n\n---\n## 仅一步\n说明\n",
+        )
+        self.assertIn("step-count", self._codes())
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: process\ntitle: 流程\nclaim: c\nnotes: n\n---\n## 一\n\n## 二\n说明\n",
+        )
+        self.assertIn("empty-step", self._codes())
+        long_note = "这是一条很长的步骤说明文字，用来触发行数和高度检查" * 8
+        steps = "\n\n".join(f"## 步骤 {i}\n{long_note}" for i in range(5))
+        self.write_slide(
+            "02-bullets.md",
+            f"---\ntype: process\ntitle: 流程\nclaim: c\nnotes: n\n---\n{steps}\n",
+        )
+        codes = self._codes()
+        self.assertIn("step-note-long", codes)
+        self.assertIn("text-overflow", codes)
+
+    def test_metrics_checks(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n- 42 | 指标\n",
+        )
+        codes = self._codes()
+        self.assertIn("metric-count", codes)
+        self.assertIn("missing-source", codes)
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\nsource: 示例\n---\n"
+            "- 1234567890123 | 指标一 | 说明\n- 18% | 指标二\n",
+        )
+        self.assertIn("metric-too-long", self._codes())
+        long_value = "1" * 80
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\nsource: 示例\n---\n"
+            f"- {long_value} | 指标一 | 说明\n- 18% | 指标二\n",
+        )
+        self.assertIn("text-overflow", self._codes())
+
+    def test_two_column_ratio_and_panel_checks(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: two_column\ntitle: 两栏\nclaim: c\nnotes: n\n"
+            "ratio: 60:40\nvariant: panel\n---\n## 左\n- 要点\n\n## 右\n- 要点\n",
+        )
+        self.assertFalse(has_errors(self._issues()))
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: two_column\ntitle: 两栏\nclaim: c\nnotes: n\n"
+            "ratio: 20:80\n---\n## 左\n- 要点\n\n## 右\n- 要点\n",
+        )
+        self.assertIn("parse-error", self._codes())
 
     def test_table_too_dense(self) -> None:
         rows = "\n".join(f"| 行 {i} | 值 {i} |" for i in range(8))

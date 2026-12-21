@@ -2,9 +2,17 @@ slide_size:
   width: 13.333
   height: 7.5
 
+layout:
+  margin_x: 0.7
+  gap: 0.5
+  card_gap: 0.35
+  card_padding: 0.3
+  card_radius: 0.12
+
 colors:
   background: "#FFFFFF"
   surface: "#F5F7FA"
+  border: "#E2E8F0"
   text: "#111827"
   muted: "#4B5563"
   accent: "#2563EB"

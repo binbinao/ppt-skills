@@ -8,7 +8,7 @@ description: 从固定点或当前工作区审查 deck 变更，按 Brief/Spec �
 对指定的 deck 变更做双轴 review：
 
 - **Brief/Spec**：deck 是否忠实实现 `BRIEF.md`、`.scratch/<slug>/spec.md` 与 ticket 的要求？
-- **Design/Standards**：页面是否符合 `DESIGN.md`、`theme.yaml`、项目词汇与视觉编辑标准？
+- **Design/Standards**：页面是否符合 `DESIGN.md`、`theme.yaml`、spec/ticket 设计字段、项目词汇与视觉编辑标准？
 
 两个轴线作为**并行 subagents**运行，避免互相污染 context。每个 subagent 都必须使用全新的 context window 启动。然后聚合它们的 findings。
 
@@ -59,11 +59,16 @@ deckkit render
 - `theme.yaml`
 - `GLOSSARY.md`
 - 项目已有的视觉规范或模板说明
+- `.scratch/<slug>/spec.md` 的 Slide Plan 设计列：`版式`、`视觉载体`、`构图与层级`、`素材/图表规格`、`留白与节奏`
+- `.scratch/<slug>/issues/` 中对应 ticket 的 `**Design:**` 段
 
-在 repo 自己的 standards 之外，Design/Standards 轴线始终带有下面的 **smell baseline**。两条规则：
+Design/Standards subagent 必须逐页对照渲染 PNG 与 spec 的 Slide Plan 设计列、ticket 的 `**Design:**` 段，检查版式、视觉载体、构图与层级、素材/图表规格、留白节奏是否落实。
+
+在 repo 自己的 standards 之外，Design/Standards 轴线始终带有下面的 **smell baseline**。三条规则：
 
 - **The repo overrides.** 已记录的 repo standard 永远优先。
-- **Always a judgement call.** 每个 smell 都是带 label 的 heuristic，不是硬性违规；跳过 `deckkit check` 已经强制检查的内容。
+- **Always a judgement call.** 每个 smell 都是带 label 的 heuristic，不是硬性违规。
+- **不重复报告确定性检查。** 跳过 `deckkit check` 已经覆盖的内容；如果用户按 deck 类型在 `deck.yaml` 关闭了某条检查规则，review 必须说明关闭理由以及由此留下的判断责任。
 
 每个 smell 按 _what it is_ -> _how to fix_ 读取：
 
@@ -79,6 +84,8 @@ deckkit render
 - **Note Drift**：speaker notes 与页面 claim 不一致，或只是把页面文字读一遍。-> 重写 notes，让它补充口播所需的 context 与过渡。
 - **Outline Page**：页面只有短句要点清单，缺少机制、指标、案例或对比，读起来像提纲而不是完整论证。-> 补充具体内容，改用表格、图表、双栏或密集要点；内容不够时合并页面或重写 claim。
 - **Empty Layout**：页面存在大面积空白，内容只使用了一部分版式区域，通常由内容过少、误用 section/statement 或空泛口号造成。-> 补齐实质内容或改用高密度版式，删除无信息量的页面。
+- **Missing Design Decision**：内容页在 spec 的 Slide Plan 设计列或 ticket `**Design:**` 段缺字段、仍为 `待设计`，或只有 `未设计（遗留 spec）`。-> 回到 `/design-deck` 补齐五列设计，再同步更新 ticket。
+- **Design Mismatch**：渲染页面偏离 spec/ticket 声明的设计，版式、视觉载体、构图与层级、素材/图表规格、留白节奏中至少一项未落实。-> 按声明设计修改页面，或先更新 spec 设计列与 ticket，再重新渲染核对。
 
 ### 5. 并行启动两个 subagents
 
@@ -95,9 +102,10 @@ deckkit render
 
 - 审查范围与变更文件列表。
 - `DESIGN.md`、`theme.yaml`、`GLOSSARY.md` 的路径或内容。
+- `.scratch/<slug>/spec.md` 的 Slide Plan 设计列与对应 ticket 的 `**Design:**` 段路径或内容。
 - 上面的 smell baseline 全文；subagent 没有其他方式读取它。
-- `deckkit check` 结果与 PNG 路径列表；要求它实际查看 PNG。
-- Brief："Report, per slide where relevant, (a) every place the deck violates a documented standard: cite the standard file and rule; and (b) any baseline smell you spot: name it and point to the slide or PNG. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything `deckkit check` enforces. Under 400 words."
+- `deckkit check` 结果与 PNG 路径列表；要求它实际查看 PNG，并逐页对照 spec/ticket 声明的设计，检查版式、视觉载体、构图与层级、素材/图表规格、留白节奏是否落实。
+- Brief："Report, per slide where relevant, (a) every place the deck violates a documented standard or the design declared in the spec/ticket: cite the standard, spec row, or ticket line; and (b) any baseline smell you spot: name it and point to the slide or PNG. Check every rendered PNG against the declared layout, visual carrier, composition and hierarchy, asset/chart spec, and whitespace rhythm; flag `Missing Design Decision` and `Design Mismatch`. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything `deckkit check` enforces. Under 400 words."
 
 ### 6. 汇总
 

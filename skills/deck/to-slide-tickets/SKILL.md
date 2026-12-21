@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 流程
 
-1. **收集上下文。** 读取 `.scratch/<slug>/spec.md`、`BRIEF.md`、`GLOSSARY.md`、`DESIGN.md` 和 `theme.yaml`。如果 spec 不存在，先建议用户运行 `/to-deck-spec`。如果用户直接传入计划，完整阅读它。
+1. **收集上下文。** 读取 `.scratch/<slug>/spec.md`、`BRIEF.md`、`GLOSSARY.md`、`DESIGN.md` 和 `theme.yaml`。如果 spec 不存在，先建议用户运行 `/to-deck-spec`。如果用户直接传入计划，完整阅读它。检查 spec 是否包含 Slide Plan 设计列；遗留 spec 与仍为 `待设计` 的行在第 3 步处理。
 
 2. **探索工作区（可选）。** 查看现有 `slides/` 与 `assets/`，避免 ticket 重复已有工作或遗漏素材依赖。使用项目术语表和 ADR 中的词汇。
 
@@ -23,8 +23,14 @@ disable-model-invocation: true
 - 不要按技术图层拆任务（例如先写全部文字、再统一做版式、最后补图）
 - 依赖关系只记录真正会阻止开始的 ticket，例如 design token 初始化、research 产出、图片或数据素材、前置页面提供的叙事上下文
 - 需要先补的证据或素材排在消费它的页面之前
+- 每个 ticket 的 **Design:** 段从 spec 的 Slide Plan 原样复制五列设计字段，不重新发明设计决策
 
 </vertical-slice-rules>
+
+检查设计字段：
+
+- 如果 spec 的 Slide Plan 没有设计列（五列都不存在），按遗留 spec 处理：ticket 的 `**Design:**` 段写 `未设计（遗留 spec）`，不阻断拆分。
+- 如果 spec 有设计列，但任一内容页（`type` 不是 `title`、`section`、`closing`）的 `版式`、`视觉载体`、`构图与层级`、`素材/图表规格` 或 `留白与节奏` 仍为 `待设计` 或为空，先向用户发出警告，列出页面与缺失字段，并询问是返回 `/design-deck` 补齐还是在确认后按现状继续。只有用户确认继续后才写入 tickets；确认后原样复制 `待设计`，不要自行补设计。
 
 为每个 ticket 标明 **blockers**。没有 blockers 的 ticket 可以立即开始。
 
@@ -33,6 +39,7 @@ disable-model-invocation: true
 - **标题**：简短描述性名称
 - **Slide**：页号、文件名与 slide 类型
 - **Claim**：这一页要让听众记住的断言
+- **Design**：五列设计摘要，或 `待设计` / `未设计（遗留 spec）`
 - **Blocked by**：前置 ticket（如有）
 - **交付结果**：完成后能看到或验证什么
 
@@ -54,7 +61,14 @@ disable-model-invocation: true
 
 **Slide:** `slides/<NN>-<slug>.md`（`type: <slide type>`）
 
-**What to build:** 从听众视角说明这一页完成后能传达什么，包含必要的视觉、证据、具体机制/指标/场景与 speaker notes 要点；不要把“写几条短句”当作完成标准。
+**Design:**
+- 版式：<原样复制>
+- 视觉载体：<原样复制>
+- 构图与层级：<原样复制>
+- 素材/图表规格：<原样复制>
+- 留白与节奏：<原样复制>
+
+**What to build:** 按 **Design:** 中的版式与视觉载体构建页面，从听众视角说明这一页完成后能传达什么，包含必要的视觉、证据、具体机制/指标/场景与 speaker notes 要点；不要把“写几条短句”当作完成标准。
 
 **Blocked by:** 前置 ticket 的编号和标题，或 “无（可立即开始）”。
 
@@ -65,7 +79,8 @@ disable-model-invocation: true
 - [ ] frontmatter 含 `type`、`title`、`claim`、`notes`（标题、章节、结语页按格式要求）
 - [ ] 正文符合 `/claim-first` 的 `SLIDE-FORMAT.md`
 - [ ] `deckkit check` 退出码为 0
-- [ ] `deckkit render` 生成该页 PNG，目检无溢出、截断或错位
+- [ ] 版式与视觉载体已按 **Design:** 落地
+- [ ] `deckkit render` 生成该页 PNG，目检无溢出、截断或错位，且实际页面与 **Design:** 一致
 - [ ] speaker notes 与这一页的 claim 一致
 - [ ] 引用的证据或素材在 spec、research notes 或 `assets/` 中可追溯
 - [ ] 正文页包含具体机制、指标、场景或对比，不是短句提纲，也没有大面积空白
@@ -74,4 +89,6 @@ disable-model-invocation: true
 
 如果用户配置了真实 issue tracker，把每个 ticket 发布为 issue，并用原生依赖或 `Blocked by` 记录依赖。发布顺序保持 blockers 优先。本步骤只发布 tickets，不开始构建。
 
-不要修改父 spec。完成标准：用户批准拆分，ticket 文件已写入，且每个 ticket 都包含 claim、slide 类型与验收标准。
+如果 spec 是遗留格式、没有设计列，把 ticket 的整个 Design 段写成 `**Design:** 未设计（遗留 spec）`；否则把 spec 的五列设计字段原样复制到 `**Design:**` 段。
+
+不要修改父 spec。完成标准：用户批准拆分，ticket 文件已写入，且每个 ticket 都包含 claim、slide 类型、Design 段与验收标准。

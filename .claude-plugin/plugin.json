@@ -26,6 +26,7 @@
     "./skills/deck/deck-review",
     "./skills/deck/deck-triage",
     "./skills/deck/deck-wayfinder",
+    "./skills/deck/design-deck",
     "./skills/deck/diagnosing-decks",
     "./skills/deck/grill-with-brief",
     "./skills/deck/improve-deck-system",

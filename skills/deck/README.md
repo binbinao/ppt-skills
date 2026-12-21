@@ -10,6 +10,7 @@
 | [`setup-deck-skills`](./setup-deck-skills/SKILL.md) | 首次装配 deck 工作区、deckkit 与预览工具 |
 | [`grill-with-brief`](./grill-with-brief/SKILL.md) | 通过访谈把演示需求写入 BRIEF、GLOSSARY 与 ADR |
 | [`to-deck-spec`](./to-deck-spec/SKILL.md) | 把当前对话收束成可构建的 deck spec |
+| [`design-deck`](./design-deck/SKILL.md) | 选择视觉方向并填写 spec 的逐页设计字段 |
 | [`to-slide-tickets`](./to-slide-tickets/SKILL.md) | 把 spec 拆成逐页垂直切片与 blockers |
 | [`build-deck`](./build-deck/SKILL.md) | 按单个 ticket 构建页面并完成检查、渲染与评审 |
 | [`build-deck-spec`](./build-deck-spec/SKILL.md) | 按 task graph 并行构建整份 spec |

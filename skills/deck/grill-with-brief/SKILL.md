@@ -32,7 +32,7 @@ disable-model-invocation: true
 6. **判断下一步。**
    - 如果某个问题需要可运行的答案（故事顺序、版式、视觉对比），建议 `/storyboard`。
    - 如果 effort 巨大且模糊，超出单个 session，转 `/deck-wayfinder`。
-   - 否则在 frontier 为空、用户确认已达成共同理解后，建议 `/to-deck-spec`。
+   - 否则在 frontier 为空、用户确认已达成共同理解后，按顺序建议下一步：`/to-deck-spec` → `/design-deck` → `/to-slide-tickets`。
 
 ## 完成标准
 

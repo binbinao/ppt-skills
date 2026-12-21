@@ -1,0 +1,8 @@
+name: design-stage-deck
+title: 先把设计写进 spec，再构建页面
+author: PPT Skills · Design Stage
+duration_min: 5
+max_slides: 10
+require_notes: true
+output_dir: dist
+min_font_pt: 12
