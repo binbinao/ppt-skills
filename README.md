@@ -44,7 +44,14 @@ python3 -m venv .venv
 /plugin install deck-skills@ppt-skills
 ```
 
-如果你的 harness 使用 skills.sh 约定，也可以尝试：
+在 omp 中安装到用户层：
+
+```bash
+omp plugin marketplace add /absolute/path/to/ppt-skills
+omp plugin install deck-skills@ppt-skills --scope user
+```
+
+安装后可用 `omp skill list` 确认 `design-deck` 等技能已加载。如果你的 harness 使用 skills.sh 约定，也可以尝试：
 
 ```bash
 npx skills@latest add binbinao/ppt-skills
@@ -153,7 +160,7 @@ flowchart LR
 | --- | --- | --- |
 | deck | [`claim-first`](./skills/deck/claim-first/SKILL.md) | 用 red-green 循环构建单页，`SLIDE-FORMAT.md` 的 owning skill |
 | deck | [`deck-review`](./skills/deck/deck-review/SKILL.md) | 并行 subagents 的 Brief/Spec 与 Design/Standards 双轴评审 |
-| deck | [`deck-design`](./skills/deck/deck-design/SKILL.md) | slide system 的 deep-module 设计词汇 |
+| deck | [`deck-design`](./skills/deck/deck-design/SKILL.md) | slide system 的 deep-module 设计词汇；单份 deck 设计走 `/design-deck` |
 | deck | [`narrative-modeling`](./skills/deck/narrative-modeling/SKILL.md) | 打磨受众、术语与 claim，维护 GLOSSARY 与 ADR |
 | deck | [`storyboard`](./skills/deck/storyboard/SKILL.md) | 用一次性故事板或版式变体回答设计问题 |
 | deck | [`research`](./skills/deck/research/SKILL.md) | 对照一手来源调研并留下带引用的 Markdown |
@@ -173,7 +180,7 @@ flowchart LR
 ├── BRIEF.md              # 受众、场合、目标、约束
 ├── GLOSSARY.md           # 术语与统一措辞
 ├── DESIGN.md             # 视觉约定与理由
-├── theme.yaml            # 颜色、字体、字号与 slide 尺寸 token
+├── theme.yaml            # 颜色、字体、字号、版式间距与 slide 尺寸 token
 ├── deck.yaml             # deck 名称、时长、页数上限与检查配置
 ├── slides/NN-slug.md     # 每页内容，按文件名排序
 ├── assets/               # 图片与素材
@@ -192,7 +199,7 @@ deckkit build [dir]     # 检查通过后生成 dist/<name>.pptx
 deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png
 ```
 
-确定性检查覆盖 frontmatter、claim、speaker notes、占位符、标题与正文溢出估算、表格密度、图片存在、主题对比度、最小字号与页数上限。完整 slide 语法与配置见 [`claim-first/SLIDE-FORMAT.md`](./skills/deck/claim-first/SLIDE-FORMAT.md)。
+确定性检查覆盖 frontmatter、claim、speaker notes、占位符、标题与正文溢出估算、表格密度、图片存在、主题对比度、最小字号、页数上限，以及低密度页比例、连续纯文字页、视觉页比例与短要点等节奏规则。完整 slide 语法与配置见 [`claim-first/SLIDE-FORMAT.md`](./skills/deck/claim-first/SLIDE-FORMAT.md)。
 
 ## 仓库文档
 

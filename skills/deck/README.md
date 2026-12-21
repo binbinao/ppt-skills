@@ -26,7 +26,7 @@
 | --- | --- |
 | [`claim-first`](./claim-first/SKILL.md) | 用 red-green 循环构建单页，`SLIDE-FORMAT.md` 的 owning skill |
 | [`deck-review`](./deck-review/SKILL.md) | 并行 subagents 的 Brief/Spec 与 Design/Standards 双轴评审 |
-| [`deck-design`](./deck-design/SKILL.md) | slide system 的 deep-module 设计词汇 |
+| [`deck-design`](./deck-design/SKILL.md) | slide system 的 deep-module 设计词汇；单份 deck 设计走 `/design-deck` |
 | [`narrative-modeling`](./narrative-modeling/SKILL.md) | 打磨受众、术语与 claim，维护 GLOSSARY 与 ADR |
 | [`storyboard`](./storyboard/SKILL.md) | 用一次性故事板或版式变体回答设计问题 |
 | [`research`](./research/SKILL.md) | 对照一手来源调研并留下带引用的 Markdown |
