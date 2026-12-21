@@ -196,8 +196,10 @@ deckkit init <dir>      # 初始化示例工作区
 deckkit check [dir]     # 确定性检查
 deckkit check --json    # 输出机器可读 JSON，用于 CI 与 agent
 deckkit build [dir]     # 检查通过后生成 dist/<name>.pptx
-deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png
+deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png；macOS 自动处理系统中文字体
 ```
+
+`deckkit render` 在 macOS 上会自动生成包含系统字体目录的临时 fontconfig 配置并传给 LibreOffice，无需手动设置 `FONTCONFIG_FILE`；调用方已设置时保持原值，非 macOS 平台不做改动。渲染后可用 `pdffonts dist/<name>.pdf` 确认中文字体已嵌入。
 
 确定性检查覆盖 frontmatter、claim、speaker notes、占位符、标题与正文溢出估算、表格密度、图片存在、主题对比度、最小字号、页数上限，以及低密度页比例、连续纯文字页、视觉页比例与短要点等节奏规则。完整 slide 语法与配置见 [`claim-first/SLIDE-FORMAT.md`](./skills/deck/claim-first/SLIDE-FORMAT.md)。
 

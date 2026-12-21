@@ -227,8 +227,10 @@ macOS 上 LibreOffice 默认只加载自带字体，直接渲染时 `Songti SC`�
 deckkit check              # 确定性检查
 deckkit check --json       # 机器可读输出
 deckkit build              # 生成 dist/<name>.pptx
-deckkit render             # 生成 PDF 与 dist/png/slide-*.png
+deckkit render             # 生成 PDF 与 dist/png/slide-*.png；macOS 自动处理系统中文字体
 ```
+
+`deckkit render` 在 macOS 上会自动生成包含系统字体目录的临时 fontconfig 配置并传给 LibreOffice，无需手动设置 `FONTCONFIG_FILE`；渲染后可用 `pdffonts dist/<name>.pdf` 确认中文字体已嵌入。
 
 常见问题：
 
