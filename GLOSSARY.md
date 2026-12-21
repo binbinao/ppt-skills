@@ -16,4 +16,7 @@
 | **deckkit** | 把 `slides/*.md` 检查、构建为 `.pptx` 并渲染预览的 Python 工具。 |
 | **slide format** | `slides/*.md` 的 frontmatter 与 Markdown 正文契约，定义 slide 类型、字段与正文语义，由 `claim-first/SLIDE-FORMAT.md` 维护。 |
 | **theme token** | `theme.yaml` 中集中定义的颜色、字体、字号与版心尺寸变量，slide 文件只引用语义而不硬编码视觉值。 |
+| **视觉方向** | 一份 deck 的 deck 级视觉风格与规则，记录在 `DESIGN.md`，需要时通过 `theme.yaml` 的 theme token 表达。 |
+| **逐页视觉设计** | 每一页基于视觉方向与 claim 推导出的版式、视觉层级、字号层级、强调色、视觉载体与留白决策，写入 spec 的 Slide Plan 设计列。 |
+| **视觉载体** | 承载 claim 的非纯文字形式，例如图表、图片、表格、数字、图示、对比。 |
 | **stateful workspace** | 保存 `BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、spec 与 tickets 的 deck 工作区。 |
