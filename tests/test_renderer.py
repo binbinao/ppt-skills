@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import os
 import shutil
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image
 from pptx import Presentation
@@ -186,6 +190,53 @@ class RendererTests(WorkspaceCase):
         for page in pages:
             self.assertTrue(page.exists())
             self.assertGreater(page.stat().st_size, 1000)
+
+
+class PreviewEnvTests(unittest.TestCase):
+    def test_darwin_injects_fontconfig_when_unset(self) -> None:
+        from deckkit.preview import _libreoffice_env
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work_dir = Path(tmp)
+            font_dir = work_dir / "fonts"
+            font_dir.mkdir()
+            with (
+                patch("deckkit.preview.sys.platform", "darwin"),
+                patch("deckkit.preview._existing_macos_font_dirs", return_value=[font_dir]),
+                patch.dict(os.environ, {}, clear=True),
+            ):
+                env = _libreoffice_env(work_dir)
+            config = Path(env["FONTCONFIG_FILE"])
+            self.assertTrue(config.exists())
+            content = config.read_text(encoding="utf-8")
+            self.assertIn(f"<dir>{font_dir}</dir>", content)
+            self.assertIn("fonts.dtd", content)
+
+    def test_darwin_keeps_existing_fontconfig(self) -> None:
+        from deckkit.preview import _libreoffice_env
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work_dir = Path(tmp)
+            with (
+                patch("deckkit.preview.sys.platform", "darwin"),
+                patch.dict(os.environ, {"FONTCONFIG_FILE": "/tmp/existing.conf"}),
+            ):
+                env = _libreoffice_env(work_dir)
+            self.assertEqual(env["FONTCONFIG_FILE"], "/tmp/existing.conf")
+            self.assertFalse((work_dir / "fonts.conf").exists())
+
+    def test_non_darwin_leaves_env_untouched(self) -> None:
+        from deckkit.preview import _libreoffice_env
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work_dir = Path(tmp)
+            with (
+                patch("deckkit.preview.sys.platform", "linux"),
+                patch.dict(os.environ, {}, clear=True),
+            ):
+                env = _libreoffice_env(work_dir)
+            self.assertNotIn("FONTCONFIG_FILE", env)
+            self.assertFalse((work_dir / "fonts.conf").exists())
 
 
 if __name__ == "__main__":

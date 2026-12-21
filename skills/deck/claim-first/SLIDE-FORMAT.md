@@ -265,4 +265,6 @@ deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png
 
 退出码：`check` 有 error 时为 1；`build` 与 `render` 在检查失败时为 2；缺少 LibreOffice 或 poppler 时 `render` 返回 2。
 
+macOS 上 `deckkit render` 会为 LibreOffice 生成包含系统字体目录的临时 fontconfig 配置，避免 `Songti SC` 等系统中文字体被回退并丢失中文字形；已设置 `FONTCONFIG_FILE` 时保持原值。
+
 新增 slide 类型或检查规则需要修改 `deckkit/` 下的代码和测试，不能只改文档。
