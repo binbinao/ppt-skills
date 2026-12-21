@@ -101,7 +101,7 @@ deckkit check
 deckkit render
 ```
 
-视觉预览依赖 LibreOffice `soffice` 与 poppler `pdftoppm`。没有这些工具时仍可执行 `deckkit check` 与 `deckkit build`，但不能声称视觉验证通过。
+视觉预览依赖 LibreOffice `soffice` 与 poppler `pdftoppm`。没有这些工具时仍可执行 `deckkit check` 与 `deckkit build`，但不能声称视觉验证通过。macOS 上 `deckkit render` 会自动生成包含系统字体目录的临时 fontconfig 配置并传给 LibreOffice，无需手动设置 `FONTCONFIG_FILE`；如果调用方已经设置该变量则保持原值。渲染后可用 `pdffonts dist/<name>.pdf` 确认中文字体已嵌入。
 
 ## 主流程
 

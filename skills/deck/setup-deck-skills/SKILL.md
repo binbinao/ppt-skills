@@ -84,7 +84,7 @@ deckkit init <workspace-dir>
 - 检查、构建与预览命令
 - slide 文件格式的权威来源是 `/claim-first` 拥有的 `SLIDE-FORMAT.md`
 - 工作区状态文件：`BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、`theme.yaml`、`slides/`、`.scratch/<slug>/`
-- 字体与渲染工具的特殊说明（例如 Linux 需要安装 `fonts-noto-cjk` 与 LibreOffice）
+- 字体与渲染工具的特殊说明（例如 Linux 需要安装 `fonts-noto-cjk` 与 LibreOffice；macOS 上 `deckkit render` 会自动把系统字体目录传给 LibreOffice，无需手动设置 `FONTCONFIG_FILE`）
 
 ### 5. 验证
 

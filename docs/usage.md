@@ -219,6 +219,8 @@ fonts:
 
 `deckkit check` 只校验 `fonts.heading` 与 `fonts.body` 是非空字符串，不做跨平台字体探测；缺失字体时的实际渲染效果由视觉预览与 `/deck-review` 检查。
 
+macOS 上 LibreOffice 默认只加载自带字体，直接渲染时 `Songti SC`、`Hiragino Sans GB` 等系统中文字体可能被回退为 Latin 字体并丢失中文字形。`deckkit render` 会在 `sys.platform == "darwin"` 且未设置 `FONTCONFIG_FILE` 时，自动生成包含 `/System/Library/Fonts`、`/System/Library/Fonts/Supplemental`、`/Library/Fonts` 与 `~/Library/Fonts` 的临时 fontconfig 配置并传给 LibreOffice；调用方已设置 `FONTCONFIG_FILE` 时保持原值，非 macOS 平台不做改动。渲染后可用 `pdffonts dist/<name>.pdf` 确认实际嵌入的字体。
+
 ## 8. 常用检查与排错
 
 ```bash
