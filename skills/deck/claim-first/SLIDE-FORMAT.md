@@ -51,7 +51,7 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `image_full` | `claim`、`image` | 全出血封面图，`image` 以 `cover` 铺满整页并叠加 `scrim` 遮罩；legacy 可选 `title`、`caption`、`alt`、`source`、`focus`（默认 `center`）、`align`（`left` 默认或 `center`）、`scrim`（0 到 0.85，默认 `0.65`）；v1 中 `fit: cover`、`frame: none`、`scrim` 与安全区对齐由 `image_role` / `composition_role` 推导，`alt`、`caption`、`source` 必填；文字使用 `colors.on_scrim` |
 | `image_grid` | `title`、`claim`、`images` | `images` 为 2 到 6 项列表，每项必填 `path`；legacy 可选 `caption`、`alt`、`focus`，可选 `columns: 2\|3` 与 `source`；v1 中每项 `alt`、`caption` 必填，每项可带 `source` 且必须全有或全无，全部省略时 slide 级 `source` 必填；`columns` 由 `composition_role.density` 推导，`focus` 来自 manifest；单元格使用 `cover` 裁剪与 `border` 边框 |
 | `image_annotate` | `title`、`claim`、`image`、`annotations` | `annotations` 为 1 到 5 项列表，每项必填 `x`、`y`（0 到 1，相对于显示图片的位置）与 `text`，可选 `label`（默认按顺序 1、2、3...）；legacy 可选 `caption`、`alt`、`source`、`fit`（默认 `contain`）、`focus`；v1 中 `fit` 来自角色且必须为 `contain`，`focus` 来自 manifest，`alt`、`caption`、`source` 必填；图片在左约 62%，编号图例在右约 38% |
-| `cards` | `title`、`claim` | legacy 可选 `columns: 2\|3\|4`，默认 3；v1 中列数必须等于 `## 卡片标题` 分节数，并由内容推导；每张卡片一段短说明或最多 2 条 `- ` 要点 |
+| `cards` | `title`、`claim` | legacy 可选 `columns: 2\|3\|4`，默认 3；v1 中列数必须等于 `## 卡片标题` 分节数，并由内容推导；v1 可选 `caption`、`source` 渲染为视觉下方页脚；每张卡片一段短说明或最多 2 条 `- ` 要点 |
 | `process` | `title`、`claim` | legacy 可选 `direction: horizontal` 或 `vertical`，默认 `horizontal`；v1 中方向来自 `composition_role.flow`；正文需要 2 到 5 个 `## 步骤标题`，每个步骤下一行短说明 |
 | `metrics` | `title`、`claim` | 正文每行 `- 数值 \| 标签 \| 可选说明`，需要 2 到 4 项；可选 `caption`、`source` |
 | `chart` | `title`、`claim` | 可选 `chart: bar` 或 `chart: line`，默认 `bar`（纵向柱状图）；正文必须是数值表格；可选 `caption`、`source`、`unit`、`x_label`、`y_label`、`number_format` |
@@ -93,7 +93,7 @@ notes: 数据为示例，说明每个阶段的问题数在下降。
 
 ### 视觉元数据
 
-`table`、`chart`、`image`、`image_text`、`image_grid` 与 `image_annotate` 的 `caption` 与 `source` 渲染为视觉下方一行 muted 小字：有 `caption` 时显示 caption，有 `source` 时追加 `来源：source`，两者都为空时不占高度。`image_full` 的 caption 与 source 使用 `colors.on_scrim` 叠在遮罩上。
+`table`、`chart`、`image`、`image_text`、`image_grid`、`image_annotate` 与 `cards`（visual v1 可选）的 `caption` 与 `source` 渲染为视觉下方一行 muted 小字：有 `caption` 时显示 caption，有 `source` 时追加 `来源：source`，两者都为空时不占高度。`image_full` 的 caption 与 source 使用 `colors.on_scrim` 叠在遮罩上。
 
 所有图片页的图片都写入 PPTX 图片的替代文本：显式 `alt` 优先，缺省回退 `caption`（`image_grid` 回退对应条目的 `caption`）；检查器在缺少显式 `alt` 时给出 `missing-alt` warning。`fit: contain` 保持宽高比并居中，`fit: cover` 填满容器并按 `focus` 决定裁剪重心；渲染器与检查器共用 `deckkit/layout.py` 的图片几何函数。
 

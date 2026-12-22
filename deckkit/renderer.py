@@ -1582,7 +1582,12 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             columns = max(len(sections), 1)
         else:
             columns = card_columns(data)
-        layout = card_grid_layout(geometry, columns)
+        footer = visual_footer_text(
+            str(data.value("caption", "") or ""),
+            str(data.value("source", "") or ""),
+        ) if v1 else ""
+        footer_h = footer_h_for(footer, geometry.content_w) if footer else 0.0
+        layout = card_grid_layout(geometry, columns, footer_h=footer_h)
         card_heading_gap = CARD_HEADING_GAP * (density_factor(composition) if v1 else 1.0)
         for i, (heading, body) in enumerate(sections[:columns]):
             heading = heading.strip()
@@ -1643,6 +1648,17 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                         color=muted,
                         line_spacing=1.35,
                     )
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top
+                + max(geometry.content_h - footer_h, 0.5)
+                + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
+            )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "process":

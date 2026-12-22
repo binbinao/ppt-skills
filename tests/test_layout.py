@@ -91,6 +91,15 @@ class LayoutTests(unittest.TestCase):
         self.assertAlmostEqual(layout.left(geometry, 1), geometry.margin_x + expected_w + geometry.card_gap)
 
 
+    def test_card_grid_layout_reserves_footer_height(self) -> None:
+        geometry = Geometry(13.333, 7.5)
+        footer_h = visual_footer_height("卡片对照", width=geometry.content_w)
+        layout = card_grid_layout(geometry, 3, footer_h=footer_h)
+        self.assertAlmostEqual(layout.card_h, geometry.content_h - footer_h)
+        self.assertAlmostEqual(layout.inner_h, layout.card_h - 2 * geometry.card_padding)
+        clamped = card_grid_layout(geometry, 3, footer_h=geometry.content_h + 5)
+        self.assertEqual(clamped.card_h, 0.5)
+
     def test_process_layout_divides_nodes_and_rows(self) -> None:
         geometry = Geometry(13.333, 7.5)
         horizontal = process_layout(geometry, 4, "horizontal")
