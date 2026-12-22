@@ -1,6 +1,6 @@
 ---
 name: to-slide-tickets
-description: 把 deck spec、计划或当前对话拆成可独立构建和验证的逐页任务，标明 blockers，并写入本地 issues 目录。
+description: 把 deck spec、计划或当前对话拆成可独立构建和验证的逐页任务，写明图片资产需求与 blockers，并写入本地 issues 目录。
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 1. **收集上下文。** 读取 `.scratch/<slug>/spec.md`、`BRIEF.md`、`GLOSSARY.md`、`DESIGN.md` 和 `theme.yaml`。如果 spec 不存在，先建议用户运行 `/to-deck-spec`。如果用户直接传入计划，完整阅读它。检查 spec 是否包含 Slide Plan 设计列；遗留 spec 与仍为 `待设计` 的行在第 3 步处理。
 
-2. **探索工作区（可选）。** 查看现有 `slides/` 与 `assets/`，避免 ticket 重复已有工作或遗漏素材依赖。使用项目术语表和 ADR 中的词汇。
+2. **探索工作区（可选）。** 查看现有 `slides/`、`assets/` 与 `assets/CREDITS.md`，避免 ticket 重复已有工作或遗漏素材依赖。使用项目术语表和 ADR 中的词汇。
 
 3. **起草垂直切片。** 把工作拆成 slide-level 垂直切片：
 
@@ -20,10 +20,12 @@ disable-model-invocation: true
 
 - 一个 ticket 交付一张完整 slide，或一组共享同一个 claim、总时长不超过 2 分钟的紧密序列
 - 每个 ticket 都包含内容、claim、speaker notes、所需素材与验证方式，完成后可以独立渲染和目检
+- 图片页 ticket 要写明资产路径、素材规格（比例、最低分辨率、裁剪焦点、标注点与获取方式）、来源登记、`alt` 与 `caption` 要求
 - 不要按技术图层拆任务（例如先写全部文字、再统一做版式、最后补图）
 - 依赖关系只记录真正会阻止开始的 ticket，例如 design token 初始化、research 产出、图片或数据素材、前置页面提供的叙事上下文
 - 需要先补的证据或素材排在消费它的页面之前
-- 每个 ticket 的 **Design:** 段从 spec 的 Slide Plan 原样复制五列设计字段，不重新发明设计决策
+- 需要新图片素材但尚未获得联网搜索、AI 生图或人工截图授权时，把获取素材标为 blocker，或把已授权的前置获取步骤明确写进 ticket；不要假设 builder 可以自行联网、生图或伪造素材
+- 每个 ticket 的 **Design:** 段从 spec 的 Slide Plan 原样复制五列设计字段，不重新发明设计决策；素材规格中的图片策略与限制原样保留
 
 </vertical-slice-rules>
 
@@ -68,7 +70,7 @@ disable-model-invocation: true
 - 素材/图表规格：<原样复制>
 - 留白与节奏：<原样复制>
 
-**What to build:** 按 **Design:** 中的版式与视觉载体构建页面，从听众视角说明这一页完成后能传达什么，包含必要的视觉、证据、具体机制/指标/场景与 speaker notes 要点；不要把“写几条短句”当作完成标准。
+**What to build:** 按 **Design:** 中的版式与视觉载体构建页面，从听众视角说明这一页完成后能传达什么，包含必要的视觉、证据、具体机制/指标/场景与 speaker notes 要点；不要把“写几条短句”当作完成标准。图片页要写清资产路径、`assets/CREDITS.md` 登记、`alt` 与 `caption`、`source`、`fit`/`focus` 或标注点要求，并说明需要新素材时是先复用现有 `assets/` 还是按已授权的前置步骤获取。
 
 **Blocked by:** 前置 ticket 的编号和标题，或 “无（可立即开始）”。
 
@@ -83,6 +85,10 @@ disable-model-invocation: true
 - [ ] `deckkit render` 生成该页 PNG，目检无溢出、截断或错位，且实际页面与 **Design:** 一致
 - [ ] speaker notes 与这一页的 claim 一致
 - [ ] 引用的证据或素材在 spec、research notes 或 `assets/` 中可追溯
+- [ ] 图片资产位于 `assets/`，并在 `assets/CREDITS.md` 登记；条目字段符合 `web-search`、`ai-generated`、`manual` 或 `reuse` 的必填要求
+- [ ] 每张图片都写了 `alt` 与 `caption`，需要时写明 `source`、`fit`/`focus` 或归一化标注点
+- [ ] AI 图片记录 provider、model、prompt 与 limitations，且未当作事实证据；未伪造素材或生成记录
+- [ ] 渲染 PNG 目检确认图片无拉伸、溢出、截断或错位，cover 裁剪焦点与截图标注位置正确
 - [ ] 正文页包含具体机制、指标、场景或对比，不是短句提纲，也没有大面积空白
 
 </local-ticket-template>

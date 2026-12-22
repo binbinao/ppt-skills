@@ -22,7 +22,7 @@ disable-model-invocation: true
      - 或运行 **`/build-deck-spec`**，把 tickets 当作 task graph，在 ready frontier 上并行启动 builder subagents，最后在 integration branch 上统一审查。
    - **否**：在当前 context window 里直接运行 **`/build-deck`**。
    
-   构建页面时由 **`/claim-first`** 驱动：先写 claim 与验收标准，再用 `deckkit check`、`deckkit render` 和目检完成 red-green 循环。收尾用 **`/deck-review`**，对变更做 Brief/Spec 与 Design/Standards 双轴审查。交付前用 **`/deck-package`** 组织交付包与证据。
+   构建页面时由 **`/claim-first`** 驱动：先写 claim 与验收标准，再用 `deckkit check`、`deckkit render` 和目检完成 red-green 循环。图片页由 **`/source-visuals`** 负责素材来源、授权、AI 标注与 `assets/CREDITS.md`，只有获用户或 ticket 授权时才运行 `deckkit image` 搜索或生图。收尾用 **`/deck-review`**，对变更做 Brief/Spec 与 Design/Standards 双轴审查。交付前用 **`/deck-package`** 组织交付包与证据。
 4. **`/deck-retro`** 闭合循环。一次 build 之后回看 session，改进 **environment** 而不是页面本身：问题清单、deckkit 检查、模板、编辑标准、steering files。机械性错误变成确定性检查；判断性问题变成 review 标准。
 
 ### Context 卫生
@@ -51,7 +51,7 @@ disable-model-invocation: true
 - **`/grilling`**：访谈 primitive 本身。只有需要不带 wrapper 的访谈时直接使用。
 - **`/storyboard`**：一次性故事板或低精度版式，回答叙事或视觉设计问题。答案折回真实 deck，原型作为 primary source 保留。
 - **`/research`**：把阅读工作委托给后台 agent，对照 primary sources 调研，并在 repo 中留下带引用的 Markdown。
-- **`/source-visuals`**：检查图片与图表的授权、分辨率、alt text、风格一致性和图表诚信。
+- **`/source-visuals`**：图片、截图与图表素材的单一 owner，负责来源、授权、AI 标注、`assets/CREDITS.md`、分辨率、alt text 与图表诚信；构建图片页时由 `/build-deck` 调用。
 - **`/rehearse`**：做一次交付前预演：每页时间预算、口播节奏、Q&A 准备、handout 取舍。
 - **`/to-questionnaire`**：当阻塞信息在别人头脑里时，写一份问卷让对方填写。
 - **`/wizard`**：用于只有人能完成的步骤，例如品牌资产获取、字体授权、审批流或上传凭据。
