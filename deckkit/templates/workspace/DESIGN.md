@@ -46,6 +46,14 @@
 - 正文页写清具体机制、指标、场景、案例或对比，不能只列短句提纲。
 - `section`、`statement`、`quote`、`big_number` 等低密度页面合计不超过总页数的 10% 到 15%，不要用它们凑时长。
 
+## 密度与留白意图
+
+- **内容页**：有可验证 claim 与非纯文字视觉载体，证据对象（图表、表格、指标、流程、卡片、对比或主视觉）占据版心并有清晰阅读顺序；页面写明证据载体与来源。
+- **quiet 页**：用于强调、转折、回顾或情绪节拍的页，如 `section`、`statement`、`quote`、`big_number`、`image_full`、`closing`。必须在 spec 的 `留白与节奏` 与 `构图与层级` 或 `证据`/`Notes 要点` 中写明叙事理由，不能仅因内容不足而留白。
+- 每页在 spec 设计中同时写明**证据载体**（图表、表格、图片、数字、图示、对比）与**留白意图**（分组、强调、转折、呼吸）；留白必须服务 claim 与叙事，不是内容缺失的副产品。
+- `deckkit check` 会对内容页报 `underfilled-layout` warning：visual v1 主题启用时按 `checks.min_content_fill_ratio` 判断，默认 `0.50`，可配置，属于软 warning；同时 `missing-source` warning 要求 `chart`、`table`、`metrics` 等证据载体提供读者可读来源。收到 warning 时优先补证据、换更密集载体或合并页面，并逐条说明取舍。
+- 低密度页必须给出理由；不得为了填满页面或通过检查而缩小字号、行距或间距，也不得用装饰素材或补造证据充数。
+
 ## 图片与图表
 
 - `theme.yaml` 的 `visual.image_roles` 是图片处理机器契约：`evidence`（contain、border、无遮罩）用于截图、示意图与地图；`feature`（cover、无边框、scrim 0.65）用于全出血主视觉；`gallery`（cover、border、无遮罩）用于图文分栏与图片网格。新增角色时保持 fit、frame、overlay 与版式硬约束相容。
@@ -67,6 +75,6 @@
 
 ## 检查配置
 
-- `deck.yaml` 的 `checks` 可配置 `max_bullets`、`max_table_rows`、`max_table_cell_chars`、`max_title_lines`、`max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`
+- `deck.yaml` 的 `checks` 可配置 `max_bullets`、`max_table_rows`、`max_table_cell_chars`、`max_title_lines`、`max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`、`min_content_fill_ratio`
 - 字段缺省使用默认值，`false` 或 `null` 关闭该项，数字覆盖阈值；error 阻断检查，warning 不阻断
 - 不同时长的 deck 可据此设置更严格的规则，例如 10 分钟档设置 `max_bullets: 5`
