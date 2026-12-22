@@ -27,7 +27,7 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `claim` | 内容页必填 | 这一页要让听众记住或相信的断言 |
 | `notes` | 默认必填 | speaker notes；`deck.yaml` 的 `require_notes: false` 可关闭 |
 
-内容页类型包括 `bullets`、`statement`、`big_number`、`quote`、`two_column`、`table`、`image`、`image_text`、`cards`、`process`、`metrics`、`chart`。`title`、`section`、`closing` 不要求 `claim`。
+内容页类型包括 `bullets`、`statement`、`big_number`、`quote`、`two_column`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`、`chart`。`title`、`section`、`closing` 不要求 `claim`。
 
 ## Slide 类型
 
@@ -41,8 +41,11 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `quote` | `quote` 或 `title`、`claim` | 可选 `attribution`；正文忽略 |
 | `two_column` | `title`、`claim` | 正文恰好两个 `## 分栏标题`，每个分栏用 `- ` 列表；可选 `ratio`（默认 `50:50`，范围 `30:70` 到 `70:30`）、`variant`（`plain` 或 `panel`，默认 `plain`） |
 | `table` | `title`、`claim` | 正文为 Markdown 表格；必须含表头分隔行；最多 7 行（含表头）；可选 `caption`、`source`；分隔行支持 `:---`、`:---:`、`---:` 列对齐 |
-| `image` | `image`、`claim` | `image` 为相对工作区根的路径；可选 `title`、`caption`、`alt`；`alt` 缺省回退 `caption` |
-| `image_text` | `title`、`claim`、`image` | `image_side` 为 `left` 或 `right`，默认 `left`；`image_ratio` 默认 45，范围 35 到 55；可选 `caption`、`alt`；`alt` 缺省产生 `missing-alt` warning；正文为短要点列表，最多 4 条 |
+| `image` | `image`、`claim` | `image` 为相对工作区根的路径；可选 `title`、`caption`、`alt`、`source`、`fit`（`contain` 默认或 `cover`）、`focus`（`center` 默认、`top`、`bottom`、`left`、`right`）；`alt` 缺省回退 `caption` |
+| `image_text` | `title`、`claim`、`image` | `image_side` 为 `left` 或 `right`，默认 `left`；`image_ratio` 默认 45，范围 35 到 55；可选 `caption`、`alt`、`source`、`fit`、`focus`；`alt` 缺省产生 `missing-alt` warning；正文为短要点列表，最多 4 条 |
+| `image_full` | `claim`、`image` | 全出血封面图，`image` 以 `cover` 铺满整页并叠加 `scrim` 遮罩；可选 `title`、`caption`、`alt`、`source`、`focus`（默认 `center`）、`align`（`left` 默认或 `center`）、`scrim`（0 到 0.85，默认 `0.65`）；文字使用 `colors.on_scrim` |
+| `image_grid` | `title`、`claim`、`images` | `images` 为 2 到 6 项列表，每项必填 `path`，可选 `caption`、`alt`、`focus`；可选 `columns: 2\|3`（2 到 4 张默认 2 列，5 到 6 张默认 3 列）、`source`；单元格使用 `cover` 裁剪 |
+| `image_annotate` | `title`、`claim`、`image`、`annotations` | `annotations` 为 1 到 5 项列表，每项必填 `x`、`y`（0 到 1，相对于显示图片的位置）与 `text`，可选 `label`（默认按顺序 1、2、3...）；可选 `caption`、`alt`、`source`、`fit`（默认 `contain`）、`focus`；图片在左约 62%，编号图例在右约 38% |
 | `cards` | `title`、`claim` | 可选 `columns: 2\|3\|4`，默认 3；正文用 `## 卡片标题` 分节，卡片数必须等于 `columns`；每张卡片一段短说明或最多 2 条 `- ` 要点 |
 | `process` | `title`、`claim` | 可选 `direction: horizontal` 或 `vertical`，默认 `horizontal`；正文需要 2 到 5 个 `## 步骤标题`，每个步骤下一行短说明 |
 | `metrics` | `title`、`claim` | 正文每行 `- 数值 \| 标签 \| 可选说明`，需要 2 到 4 项；可选 `caption`、`source` |
@@ -85,7 +88,11 @@ notes: 数据为示例，说明每个阶段的问题数在下降。
 
 ### 视觉元数据
 
-`table` 与 `chart` 的 `caption` 与 `source` 渲染为视觉下方一行 muted 小字：有 `caption` 时显示 caption，有 `source` 时追加 `来源：source`，两者都为空时不占高度。`image` 的 `alt` 写入 PPTX 图片的替代文本，缺省回退 `caption`。
+`table`、`chart`、`image`、`image_text`、`image_grid` 与 `image_annotate` 的 `caption` 与 `source` 渲染为视觉下方一行 muted 小字：有 `caption` 时显示 caption，有 `source` 时追加 `来源：source`，两者都为空时不占高度。`image_full` 的 caption 与 source 使用 `colors.on_scrim` 叠在遮罩上。
+
+所有图片页的图片都写入 PPTX 图片的替代文本：显式 `alt` 优先，缺省回退 `caption`（`image_grid` 回退对应条目的 `caption`）；检查器在缺少显式 `alt` 时给出 `missing-alt` warning。`fit: contain` 保持宽高比并居中，`fit: cover` 填满容器并按 `focus` 决定裁剪重心；渲染器与检查器共用 `deckkit/layout.py` 的图片几何函数。
+
+图片来源以 `assets/CREDITS.md` 为唯一出处处；工作区已初始化该文件时，每张被引用的图片必须在其中登记，缺失条目报 `missing-credit` error，条目记录的 `sha256` 与文件不符报 `asset-hash-mismatch` error。旧工作区没有 `assets/CREDITS.md` 时降级为 `missing-credits` warning，不阻断检查。
 
 ### 双栏示例
 
@@ -121,7 +128,75 @@ notes: 左侧图片展示流程，右侧逐条解释四个关键检查点。
 - Claim-first 构建并检查
 ```
 
-图片区高度 4.8in，按比例缩放并保持原始宽高比；文字栏垂直居中。`image_text` 的 `alt` 写入图片替代文本，缺省回退 `caption`。
+图片区高度 4.8in，按比例缩放并保持原始宽高比；文字栏垂直居中。`image_text` 的 `alt` 写入图片替代文本，缺省回退 `caption`。可选 `fit: cover` 与 `focus` 可让图片填满图片区并选择裁剪重心。
+
+### 全幅图页示例
+
+```markdown
+---
+type: image_full
+title: 一句话标题
+claim: 这一页只留一个听众必须记住的结论
+image: assets/cover.png
+alt: 产品在真实场景中的照片
+caption: 场景照片
+source: 内部拍摄
+align: left
+scrim: 0.65
+focus: center
+notes: 背景图只承担情绪与场景，不做信息图表使用。
+---
+```
+
+`image_full` 默认不要求 `title`；`scrim` 默认 `0.65`，范围 0 到 0.85。浅色背景图片建议 `scrim` 不低于 `0.60` 以保证白色文字对比度。
+
+### 图片网格页示例
+
+```markdown
+---
+type: image_grid
+title: 同一流程的四个现场
+claim: 四个现场共同说明同一个问题
+columns: 2
+source: 内部拍摄
+notes: 网格用于并列展示 2 到 6 张同层级图片，保持每张图注一行。
+images:
+  - path: assets/step-1.png
+    caption: 现场一
+    alt: 生产线第一站照片
+    focus: top
+  - path: assets/step-2.png
+    caption: 现场二
+    alt: 生产线第二站照片
+---
+```
+
+`images` 至少 2 项、最多 6 项；每个条目的 `path` 必填，可选 `caption`、`alt`、`focus`，单元格固定 `cover` 裁剪并加 `border` 细边框。图注建议一行，估算超过图注区会报 `text-overflow` error。
+
+### 标注图页示例
+
+```markdown
+---
+type: image_annotate
+title: 界面上的三个关键入口
+claim: 入口位置决定首次使用的理解成本
+image: assets/screenshot.png
+alt: 产品首页截图
+caption: 首页截图
+source: 内部产品截图
+annotations:
+  - x: 0.22
+    y: 0.3
+    text: 主操作按钮
+  - x: 0.7
+    y: 0.6
+    text: 数据筛选入口
+    label: A
+notes: 标记坐标相对于实际显示的图片区域，从左到右、从上到下归一化。
+---
+```
+
+`annotations` 至少 1 项、最多 5 项；`x` 与 `y` 必须在 0 到 1 之间，`text` 必填，`label` 缺省按 1、2、3... 编号。截图类图片默认 `fit: contain`；右侧图例按 18pt 正文字号估算，单条标注建议不超过 2 行，图例总高度超过可用区报 `text-overflow` error。
 
 ### 卡片页示例
 
@@ -211,7 +286,7 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 | `checks.max_title_lines` | `2` | 标题最大估算行数 |
 | `checks.max_low_density_ratio` | `0.15` | 低密度页面（`section`、`statement`、`quote`、`big_number`）数量上限比例；总页数不含 `title` 与 `closing`，超过 `ceil(总页数 * 阈值)` 报 `low-density-ratio` error |
 | `checks.max_consecutive_text_pages` | `2` | 连续纯文字内容页（`bullets`、`two_column`）上限，超过报 `consecutive-text-pages` warning |
-| `checks.min_visual_page_ratio` | `0.4` | 内容页（除 `title`、`section`、`closing`）不少于 4 页时，硬视觉载体页（`chart`、`table`、`image`、`image_text`、`cards`、`process`、`metrics`）占比下限，低于报 `visual-page-ratio` warning |
+| `checks.min_visual_page_ratio` | `0.4` | 内容页（除 `title`、`section`、`closing`）不少于 4 页时，硬视觉载体页（`chart`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`）占比下限，低于报 `visual-page-ratio` warning |
 | `checks.min_bullet_chars` | `12` | `bullets` 与 `two_column` 单个要点宽度估算下限，短于报 `short-bullet` warning |
 
 `checks` 下的字段缺省使用默认值；没有 `layout` 区块的旧格式主题默认不启用四项节奏检查（`max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`），显式配置时按配置生效。显式写 `false` 或 `null` 关闭该项，写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。`min_font_pt` 写在顶层或 `checks` 下均可。
@@ -221,12 +296,12 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 | 区块 | 字段 | 说明 |
 | --- | --- | --- |
 | `slide_size` | `width`、`height` | 单位 inch，默认 13.333 × 7.5 |
-| `colors` | `background`、`surface`、`text`、`muted`、`accent`、`on_accent`、`border`、`series` | `#RGB` 或 `#RRGGBB`；`border` 默认 `#E2E8F0` |
+| `colors` | `background`、`surface`、`text`、`muted`、`accent`、`on_accent`、`scrim`、`on_scrim`、`border`、`series` | `#RGB` 或 `#RRGGBB`；`border` 默认 `#E2E8F0`，`scrim` 默认 `#111827`，`on_scrim` 默认 `#FFFFFF`；旧主题缺省这两个 token 时自动使用默认值 |
 | `layout` | `margin_x`、`gap`、`card_gap`、`card_padding`、`card_radius` | 单位 inch，默认依次为 `0.7`、`0.5`、`0.35`、`0.3`、`0.12`；缺省 token 自动使用默认值，非正数或非数值报 `invalid-layout` error |
 | `fonts` | `heading`、`body` | 字体名，必须本机可用 |
 | `sizes` | `title`、`subtitle`、`section`、`statement`、`label`、`body`、`column`、`table`、`small`、`metric` | 字号，单位 pt；`table` 可选，缺省回退 `column` |
 
-颜色对比度要求：`text` 对 `background` ≥ 4.5:1，`muted` 对 `background` ≥ 4.5:1，`on_accent` 对 `accent` ≥ 4.5:1，`accent` 对 `background` ≥ 3:1。`border` 只校验十六进制格式，不参与文本对比度检查。
+颜色对比度要求：`text` 对 `background` ≥ 4.5:1，`muted` 对 `background` ≥ 4.5:1，`on_accent` 对 `accent` ≥ 4.5:1，`on_scrim` 对 `scrim` ≥ 4.5:1，`accent` 对 `background` ≥ 3:1。`border` 只校验十六进制格式，不参与文本对比度检查。
 
 ## 确定性检查一览
 
@@ -246,11 +321,16 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 - `process` 步骤数不在 2 到 5、空步骤报 error；步骤说明估算超过 2 行报 `step-note-long` warning
 - `metrics` 指标数不在 2 到 4 报 `metric-count` error；缺少 `source` 报 `missing-source` warning；指标值超过 12 字符报 `metric-too-long` warning
 - `image_text` 缺少 `alt` 给出 `missing-alt` warning；`image_side` 非法或 `image_ratio` 超出 35 到 55 报解析错误
+- `image`、`image_text`、`image_full`、`image_grid`、`image_annotate` 缺少显式 `alt` 报 `missing-alt` warning；缺少 `caption` 报 `missing-caption` warning；`fit`、`focus`、`scrim`、`align`、`columns`、图片数量、标注数量与坐标非法报解析错误
+- 被引用图片不存在报 `missing-image` error；无法识别、损坏或格式不是 PNG/JPEG 报 `invalid-image` error；像素宽度低于显示宽度 2 倍（按 96 DPI 计算）报 `low-resolution-image` warning
+- `image_grid` 单元格行高或图片区高度不足报 `grid-overflow` error；图注估算超过单行图注区报 `text-overflow` error
+- `image_annotate` 标注图例估算总高度或单条标注估算超过 2 行报 `text-overflow` error
+- `assets/CREDITS.md` 存在时：清单 schema 或条目非法报 `invalid-credits` 等 error；被引用图片缺少条目报 `missing-credit` error；条目记录 `sha256` 与文件不符报 `asset-hash-mismatch` error；条目指向不存在的图片报 `credit-missing-asset` warning；清单不存在时对每张被引用图片报 `missing-credits` warning
 - `cards` 的 `columns` 不是 2、3 或 4 报解析错误；卡片数与 `columns` 不一致报 `card-count-mismatch` error；空卡片报 `empty-card` error；卡片标题估算超过 1 行报 `card-title-long` warning
 - 表格超过 `checks.max_table_rows` 行（含表头）；表格估算总高度超过可用内容区给出 `table-overflow` error；单元格宽度估算超过 `checks.max_table_cell_chars` 给出 `table-cell-long` warning
-- `image` 或 `image_text` 指向的文件不存在
+- `image`、`image_text`、`image_full`、`image_grid` 或 `image_annotate` 引用的图片文件检查（见上）
 - 页数超过 `max_slides` 或 `ceil(duration_min * 2)`
-- 主题颜色非法、文本对比度不足、`layout` token 非数值或越界、字体字段不是非空字符串、正文字号或 `sizes.table` 小于 `min_font_pt`
+- 主题颜色非法、文本与 `on_scrim` 对比度不足、`layout` token 非数值或越界、字体字段不是非空字符串、正文字号或 `sizes.table` 小于 `min_font_pt`
 
 估算基于 `deckkit/layout.py` 的几何与字符宽度模型，使用与渲染器一致的区域尺寸；表格行高由检查器与渲染器共用 `estimate_table_layout`。`deckkit check` 不检查字体是否本机可用，字体可用性由 `setup-deck-skills` 与工作区初始化验证。
 

@@ -26,6 +26,19 @@ METRICS_VALUE_H = 1.0
 METRICS_LABEL_H = 0.74
 METRICS_NOTE_H = 1.2
 METRICS_BLOCK_GAP = 0.12
+IMAGE_HEADER_TITLE_H = 0.72
+IMAGE_HEADER_CLAIM_TOP = 1.33
+IMAGE_HEADER_CLAIM_H = 0.5
+GRID_CAPTION_H = 0.3
+GRID_CAPTION_GAP = 0.1
+FULL_FOOTER_BOTTOM = 1.15
+FULL_CLAIM_H = 1.8
+FULL_TITLE_H = 1.25
+FULL_TITLE_GAP = 0.15
+ANNOTATE_RATIO = 62
+ANNOTATE_BADGE_D = 0.34
+ANNOTATE_TEXT_GAP = 0.48
+ANNOTATE_ITEM_GAP = 0.2
 
 
 def visual_footer_text(caption: str, source: str) -> str:
@@ -72,6 +85,65 @@ def estimate_table_layout(
         )
         heights.append(max(base, needed))
     return TableLayout(col_width=col_width, row_heights=heights)
+
+
+@dataclass(frozen=True)
+class ImagePlacement:
+    left: float
+    top: float
+    width: float
+    height: float
+    crop_left: float = 0.0
+    crop_top: float = 0.0
+    crop_right: float = 0.0
+    crop_bottom: float = 0.0
+
+
+def image_placement(
+    container_left: float,
+    container_top: float,
+    container_w: float,
+    container_h: float,
+    pixel_w: int | float,
+    pixel_h: int | float,
+    *,
+    fit: str = "contain",
+    focus: str = "center",
+) -> ImagePlacement:
+    """计算图片在容器内的绘制矩形与 cover 裁剪比例，渲染器与检查器共用。"""
+    if pixel_w <= 0 or pixel_h <= 0:
+        raise ValueError("图片像素尺寸必须为正数")
+    if fit not in {"contain", "cover"}:
+        raise ValueError("fit 只能是 contain 或 cover")
+    if focus not in {"center", "top", "bottom", "left", "right"}:
+        raise ValueError("focus 只能是 center、top、bottom、left 或 right")
+    cw = max(container_w, 0.01)
+    ch = max(container_h, 0.01)
+    if fit == "contain":
+        scale = min(cw / pixel_w, ch / pixel_h)
+        width = pixel_w * scale
+        height = pixel_h * scale
+        left = container_left + (cw - width) / 2
+        top = container_top + (ch - height) / 2
+        return ImagePlacement(left, top, width, height)
+    scale = max(cw / pixel_w, ch / pixel_h)
+    drawn_w = pixel_w * scale
+    drawn_h = pixel_h * scale
+    excess_x = max((drawn_w - cw) / drawn_w, 0.0)
+    excess_y = max((drawn_h - ch) / drawn_h, 0.0)
+    if focus == "left":
+        crop_left, crop_right = 0.0, excess_x
+    elif focus == "right":
+        crop_left, crop_right = excess_x, 0.0
+    else:
+        crop_left = crop_right = excess_x / 2
+    if focus == "top":
+        crop_top, crop_bottom = 0.0, excess_y
+    elif focus == "bottom":
+        crop_top, crop_bottom = excess_y, 0.0
+    else:
+        crop_top = crop_bottom = excess_y / 2
+    return ImagePlacement(container_left, container_top, cw, ch, crop_left, crop_top, crop_right, crop_bottom)
 
 
 @dataclass(frozen=True)
@@ -160,6 +232,23 @@ class MetricsLayout:
 
 
 @dataclass(frozen=True)
+class ImageGridLayout:
+    columns: int
+    rows: int
+    cell_w: float
+    row_h: float
+    image_h: float
+    caption_h: float
+    gap: float
+
+    def cell_left(self, geometry: Geometry, index: int) -> float:
+        return geometry.margin_x + (index % self.columns) * (self.cell_w + self.gap)
+
+    def cell_top(self, geometry: Geometry, index: int) -> float:
+        return geometry.content_top + (index // self.columns) * (self.row_h + self.gap)
+
+
+@dataclass(frozen=True)
 class CardGridLayout:
     columns: int
     card_w: float
@@ -209,6 +298,121 @@ def split_layout(geometry: Geometry, first_ratio: float, *, gap: float | None = 
         second_x=geometry.margin_x + first_w + gap_in,
         second_w=second_w,
     )
+
+
+def image_grid_layout(
+    geometry: Geometry,
+    count: int,
+    columns: int,
+    footer_h: float,
+    has_captions: bool,
+) -> ImageGridLayout:
+    gap = geometry.card_gap
+    rows = max(math.ceil(max(count, 1) / max(columns, 1)), 1)
+    cell_w = max((geometry.content_w - gap * (columns - 1)) / columns, 0.3)
+    available = max(geometry.content_h - footer_h, 0.5)
+    row_h = max((available - gap * (rows - 1)) / rows, 0.4)
+    caption_h = GRID_CAPTION_H + GRID_CAPTION_GAP if has_captions else 0.0
+    image_h = max(row_h - caption_h, 0.2)
+    return ImageGridLayout(columns, rows, cell_w, row_h, image_h, caption_h, gap)
+
+
+def single_image_layout(
+    geometry: Geometry,
+    pixel_w: int | float,
+    pixel_h: int | float,
+    *,
+    has_header: bool,
+    footer_h: float,
+    fit: str = "contain",
+    focus: str = "center",
+) -> tuple[ImagePlacement, float]:
+    avail_top = geometry.content_top if has_header else 0.7
+    avail_h = max((geometry.footer_y - 0.2) - avail_top, 0.5)
+    container_h = max(avail_h - footer_h, 0.5)
+    rect = image_placement(
+        geometry.margin_x,
+        avail_top,
+        geometry.content_w,
+        container_h,
+        pixel_w,
+        pixel_h,
+        fit=fit,
+        focus=focus,
+    )
+    return rect, rect.top + rect.height + VISUAL_FOOTER_GAP
+
+
+def image_text_placement(
+    geometry: Geometry,
+    image_x: float,
+    image_w: float,
+    pixel_w: int | float,
+    pixel_h: int | float,
+    *,
+    caption_h: float,
+    caption_gap: float,
+    fit: str = "contain",
+    focus: str = "center",
+) -> tuple[ImagePlacement, float]:
+    container_h = max(min(IMAGE_TEXT_IMAGE_H, geometry.content_h) - caption_h - caption_gap, 0.5)
+    rect = image_placement(
+        image_x,
+        geometry.content_top,
+        image_w,
+        container_h,
+        pixel_w,
+        pixel_h,
+        fit=fit,
+        focus=focus,
+    )
+    return rect, rect.top + rect.height + caption_gap
+
+
+def full_bleed_footer_top(geometry: Geometry) -> float:
+    return geometry.slide_h - FULL_FOOTER_BOTTOM
+
+
+def full_bleed_claim_top(geometry: Geometry) -> float:
+    return full_bleed_footer_top(geometry) - 0.25 - FULL_CLAIM_H
+
+
+def full_bleed_title_top(geometry: Geometry) -> float:
+    return max(0.7, full_bleed_claim_top(geometry) - FULL_TITLE_GAP - FULL_TITLE_H)
+
+
+@dataclass(frozen=True)
+class AnnotateLayout:
+    split: SplitLayout
+    available_h: float
+    badge_d: float
+    text_gap: float
+    item_gap: float
+
+    @property
+    def text_width(self) -> float:
+        return max(self.split.second_w - self.text_gap, 0.3)
+
+
+def annotate_layout(geometry: Geometry, footer_h: float) -> AnnotateLayout:
+    return AnnotateLayout(
+        split=split_layout(geometry, ANNOTATE_RATIO),
+        available_h=max(geometry.content_h - footer_h, 0.5),
+        badge_d=ANNOTATE_BADGE_D,
+        text_gap=ANNOTATE_TEXT_GAP,
+        item_gap=ANNOTATE_ITEM_GAP,
+    )
+
+
+def annotate_item_height(text: str, text_width: float, font_pt: float) -> float:
+    return max(estimate_paragraph_height(text, text_width, font_pt), ANNOTATE_BADGE_D)
+
+
+def annotate_legend_height(texts: list[str], text_width: float, font_pt: float, item_gap: float) -> float:
+    if not texts:
+        return 0.0
+    heights = [annotate_item_height(text, text_width, font_pt) for text in texts]
+    return sum(heights) + item_gap * (len(texts) - 1)
 
 
 def card_grid_layout(geometry: Geometry, columns: int) -> CardGridLayout:
