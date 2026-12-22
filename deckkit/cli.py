@@ -118,12 +118,24 @@ def build_parser() -> argparse.ArgumentParser:
     render_parser.add_argument("--dpi", type=int, default=100, help="预览图 DPI，默认 100")
     render_parser.set_defaults(func=cmd_render)
 
+    image_parser = sub.add_parser(
+        "image",
+        help="搜索、获取、生成或导入图片素材（联网命令）",
+        add_help=False,
+    )
+    image_parser.set_defaults(func=None)
+
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] == "image":
+        from .image_cli import image_main
+
+        return int(image_main(raw[1:]))
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw)
     try:
         return int(args.func(args))
     except DeckError as exc:

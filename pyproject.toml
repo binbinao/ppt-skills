@@ -25,6 +25,7 @@ deckkit = [
   "templates/workspace/slides/*",
   "templates/workspace/.gitignore",
   "templates/workspace/assets/.gitkeep",
+  "templates/workspace/assets/CREDITS.md",
   "templates/workspace/docs/adr/.gitkeep",
   "templates/workspace/.scratch/.gitkeep",
 ]

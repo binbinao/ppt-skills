@@ -101,6 +101,9 @@ DEFAULT_THEME: dict[str, Any] = {
 }
 
 
+DEFAULT_IMAGE_USER_AGENT = "deckkit/0.1.0 (https://github.com/binbinao/ppt-skills)"
+
+
 class DeckError(Exception):
     """deck 工作区无法加载或无法构建。"""
 
@@ -112,6 +115,17 @@ class SlideError(DeckError):
         self.path = path
         self.message = message
         super().__init__(f"{path.name}: {message}")
+
+
+@dataclass
+class ImageConfig:
+    search_provider: str = "commons"
+    generation_provider: str = "inference"
+    generation_model: str | None = None
+    timeout_sec: float = 300.0
+    max_download_mb: int = 20
+    max_width: int = 2400
+    user_agent: str = DEFAULT_IMAGE_USER_AGENT
 
 
 @dataclass
@@ -132,6 +146,7 @@ class DeckConfig:
     max_consecutive_text_pages: int | None = 2
     min_visual_page_ratio: float | None = 0.4
     min_bullet_chars: float | None = 12.0
+    images: ImageConfig = field(default_factory=ImageConfig)
 
 
 @dataclass(frozen=True)
@@ -267,6 +282,13 @@ def load_workspace(root: str | Path = ".") -> Workspace:
     if not isinstance(checks, dict):
         raise DeckError("deck.yaml 的 checks 必须是 mapping")
 
+    images_raw = raw.get("images")
+    if images_raw is None:
+        images_raw = {}
+    if not isinstance(images_raw, dict):
+        raise DeckError("deck.yaml 的 images 必须是 mapping")
+    images = _parse_image_config(images_raw)
+
     legacy_theme = "layout" not in theme_raw
     config = DeckConfig(
         name=str(raw.get("name", "deck")),
@@ -293,10 +315,53 @@ def load_workspace(root: str | Path = ".") -> Workspace:
         min_bullet_chars=_parse_check_positive_number(
             checks, "min_bullet_chars", None if legacy_theme else 12.0
         ),
+        images=images,
     )
 
     theme = _deep_merge(DEFAULT_THEME, theme_raw)
     return Workspace(root=path, config=config, theme=theme)
+
+
+def _parse_image_config(raw: dict[str, Any]) -> ImageConfig:
+    search_provider = raw.get("search_provider", "commons")
+    if search_provider not in ("commons", "openverse"):
+        raise DeckError("deck.yaml 的 images.search_provider 必须是 commons 或 openverse")
+    generation_provider = raw.get("generation_provider", "inference")
+    if generation_provider not in ("inference", "openai", "gemini"):
+        raise DeckError("deck.yaml 的 images.generation_provider 必须是 inference、openai 或 gemini")
+    generation_model = raw.get("generation_model")
+    if generation_model is not None:
+        if not isinstance(generation_model, str) or not generation_model.strip():
+            raise DeckError("deck.yaml 的 images.generation_model 必须是非空字符串")
+        generation_model = generation_model.strip()
+
+    timeout_raw = raw.get("timeout_sec", 300.0)
+    if isinstance(timeout_raw, bool) or not isinstance(timeout_raw, (int, float)):
+        raise DeckError("deck.yaml 的 images.timeout_sec 必须是正数")
+    timeout_sec = float(timeout_raw)
+    if not math.isfinite(timeout_sec) or timeout_sec <= 0:
+        raise DeckError("deck.yaml 的 images.timeout_sec 必须是正数")
+
+    def _positive_int(key: str, default: int) -> int:
+        value = raw.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise DeckError(f"deck.yaml 的 images.{key} 必须是正整数")
+        return value
+
+    max_download_mb = _positive_int("max_download_mb", 20)
+    max_width = _positive_int("max_width", 2400)
+    user_agent = raw.get("user_agent", DEFAULT_IMAGE_USER_AGENT)
+    if not isinstance(user_agent, str) or not user_agent.strip():
+        raise DeckError("deck.yaml 的 images.user_agent 必须是非空字符串")
+    return ImageConfig(
+        search_provider=search_provider,
+        generation_provider=generation_provider,
+        generation_model=generation_model,
+        timeout_sec=timeout_sec,
+        max_download_mb=max_download_mb,
+        max_width=max_width,
+        user_agent=user_agent.strip(),
+    )
 
 
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.S)
