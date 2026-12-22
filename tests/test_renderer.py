@@ -13,7 +13,7 @@ from pptx.enum.text import PP_ALIGN
 
 from deckkit.model import load_workspace
 from deckkit.renderer import build_deck
-from tests.helpers import WorkspaceCase
+from tests.helpers import WorkspaceCase, strip_visual_theme
 
 
 class RendererTests(WorkspaceCase):
@@ -86,6 +86,7 @@ class RendererTests(WorkspaceCase):
             self.assertTrue(any(text in item for item in card_texts), text)
 
     def test_image_side_changes_picture_position(self) -> None:
+        strip_visual_theme(self.root)
         assets = self.root / "assets"
         Image.new("RGB", (800, 450), (37, 99, 235)).save(assets / "pic.png")
         base = (

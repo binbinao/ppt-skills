@@ -168,9 +168,61 @@ notes: 说明每个检查点的输入与输出。
 ---
 ```
 
-`alt` 会写入 PPTX 图片的替代文本；未写 `alt` 时回退到 `caption`。`alt` 与 `caption` 都缺失时不会阻塞 `deckkit check`，但会在评审中作为无障碍问题处理。
+`alt` 会写入 PPTX 图片的替代文本；未写 `alt` 时回退到 `caption`。在 legacy 工作区，`alt` 与 `caption` 都缺失时不会阻塞 `deckkit check`，但会在评审中作为无障碍问题处理。visual v1 工作区要求 `image`、`image_text`、`image_full`、`image_annotate` 的 slide 级 `alt`、`caption`、`source` 必填，`image_grid` 每项 `alt` 与 `caption` 必填，缺失会报 `missing-alt`、`missing-caption` 或 `missing-source` error。
 
-## 5.1 图片素材：搜索、下载、生成与导入
+## 5.1 Visual v1：视觉控制面、角色与 manifest
+
+`theme.yaml` 含有顶层 `visual` 时启用 visual v1 严格模式；没有 `visual` 的旧工作区继续走 legacy 检查，只多一条 `legacy-visual` warning。完整 schema、轴值与版式映射以 [`SLIDE-FORMAT.md`](../skills/deck/claim-first/SLIDE-FORMAT.md) 为准。
+
+```yaml
+# theme.yaml
+visual:
+  version: 1
+  image_roles:
+    evidence:
+      fit: contain
+      styles: [photo, screenshot, diagram, map]
+      frame: border
+      overlay:
+        mode: none
+  composition_roles:
+    editorial:
+      image_side: left
+      split_bias: focal
+      density: standard
+      weight: balanced
+      surface: plain
+      flow: horizontal
+  rhythm_roles:
+    steady:
+      beat: steady
+```
+
+```markdown
+---
+type: image_text
+title: 端到端工作流
+claim: 每个检查点都有明确输入与输出
+image: assets/workflow.png
+alt: 流程图展示六个检查点
+caption: 从 brief 到交付
+source: 项目内部流程图
+composition_role: editorial
+rhythm_role: steady
+image_role: evidence
+notes: 解释检查点。
+---
+```
+
+- slide 只写 `composition_role`、`rhythm_role`，图片页再写 `image_role`；v1 下禁止在 slide 或 `image_grid` 条目上写 `ratio`、`variant`、`columns`、`direction`、`image_side`、`image_ratio`、`fit`、`focus`、`scrim`、`align` 等视觉字段，违反报 `forbidden-slide-field` error。
+- 每个被引用图片都要在工作区 `assets/manifest.yaml` 登记，只写 `style` 与可选的 `focus`（`center`、`top`、`bottom`、`left`、`right`）；未登记报 `missing-manifest` 或 `missing-manifest-entry` error，manifest 里存在但从未被引用的 key 报 `unknown-manifest-key` error，`style` 不在所选角色 `styles` 内报 `style-not-allowed` error。`assets/CREDITS.md` 继续记录授权、版权与 AI 来源。
+- 版式硬约束由 `deckkit check` 校验：`image_full` 必须 `cover` + `frame: none` + `scrim`，`image_grid` 必须 `cover` + `border`，`image_annotate` 必须 `contain`，`image` 与 `image_text` 的 overlay 必须为 `none`；冲突报 `image-role-conflict` error。
+- `image_full` 将标题、claim、caption、source 放进安全区（`left` / `right` 为内容宽 55%，`center` 为 65%）并按 `overlay.opacity` 合成 scrim 后逐像素检查 `on_scrim` 对比度，低于 4.5:1 报 `image-contrast` error。
+- v1 下所有内容页的 `claim` 必须上屏；`statement` 与 `quote` 以主文本作为 claim 载体，其余内容页使用独立 claim 槽（`sizes.subtitle`，最多 2 行），放不下报 `claim-overflow` error。
+- v1 的图片页比例、连续图片页、连续 peak 页、连续文字页与低密度比例由 `theme.yaml` 的 `visual.rhythm_rules` 控制，使用 `image-page-ratio`、`consecutive-image-pages`、`consecutive-peak-pages`、`consecutive-text-pages`、`low-density-ratio` warning；此时 `deck.yaml` 中同名旧节奏配置不再生效。
+- `/design-deck` 负责写入视觉方向与 `theme.yaml` 角色；`/claim-first` 在构建页面时选角色并写 slide 内容字段；`/source-visuals` 负责素材与 `assets/manifest.yaml`；`/deck-review` 判断素材匹配、审美与 claim 是否成立。
+
+## 5.2 图片素材：搜索、下载、生成与导入
 
 `deckkit image` 用于把图片放入 `assets/` 并登记 `assets/CREDITS.md`。`deckkit check`、`deckkit build` 与 `deckkit render` 不会导入网络模块或访问网络；只有显式运行 `deckkit image search`、`fetch`、`generate` 才会联网，`deckkit image import` 只处理本地文件。
 
@@ -268,6 +320,8 @@ checks:
 
 字段缺省时使用默认值；显式写 `false` 或 `null` 关闭该项；写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。例如 10 分钟档 deck 可以设置 `max_bullets: 5` 来把 `DESIGN.md` 中的密度要求交给确定性检查。warning 不阻断 `deckkit check` 通过，error 会阻断。
 
+在 visual v1 工作区，`max_low_density_ratio`、`max_consecutive_text_pages` 与旧比例检查改由 `theme.yaml` 的 `visual.rhythm_rules` 控制，检查码为 `low-density-ratio`、`consecutive-text-pages`、`image-page-ratio` 等；`checks` 块中的同名字段不再生效。`max_bullets`、`max_table_rows`、`max_title_lines`、`min_font_pt` 等其余检查继续有效。
+
 > 注意：`max_table_cell_chars: false` 会关闭单元格长度 warning，但 `table-overflow` 与 `max_table_rows` 是独立检查，需要分别关闭。
 
 `min_font_pt` 可写在 `deck.yaml` 顶层或 `checks` 下，默认 12；它同时约束 `sizes.body`、`sizes.column`、`sizes.subtitle` 以及存在时的 `sizes.table`。
@@ -325,7 +379,8 @@ deckkit render             # 生成 PDF 与 dist/png/slide-*.png；macOS 自动�
 - 新增的 `sizes.table`、`caption`、`source`、`alt`、`unit`、`x_label`、`y_label`、`number_format` 全部可选；旧工作区无需迁移。
 - 节奏检查字段 `max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars` 在包含 `layout` 区块的新主题中缺省启用；没有 `layout` 的旧格式主题保持旧检查行为，默认不启用这四项节奏检查，避免旧 deck 升级后被新规则阻断；显式配置 `checks` 时按配置生效。新工作区模板已包含 `layout`，无需迁移。
 - 未设置 `sizes.table` 的旧主题继续使用 `sizes.column`。
-- `examples/showcase-deck` 作为向后兼容主题回归样本，同时演示 `image`、`image_full`、`image_grid`、`image_annotate` 与 `assets/CREDITS.md` 的图片素材流程；`examples/design-stage-deck` 展示设计阶段 spec 字段、ticket 契约与新增视觉载体的完整示例。
+- visual v1 通过 `theme.yaml` 顶层 `visual` 启用，旧主题无需改动；迁移时在 `theme.yaml` 增加角色与 `rhythm_rules`，在 `assets/manifest.yaml` 登记图片，并删掉 slide 上的 legacy 视觉字段，或者暂时保持 legacy 并处理 `legacy-visual` warning。
+- `examples/showcase-deck` 作为向后兼容主题回归样本，同时演示 `image`、`image_full`、`image_grid`、`image_annotate` 与 `assets/CREDITS.md` 的图片素材流程；`examples/design-stage-deck` 展示设计阶段 spec 字段、ticket 契约与新增视觉载体的完整示例；模板工作区默认启用 visual v1。
 - 修改 slide 后至少运行 `deckkit check`；有视觉改动时运行 `deckkit render` 并实际查看 PNG。
 - `deck.yaml` 的 `images` 块与 `assets/CREDITS.md` 均可选；旧工作区不需要迁移，`check`、`build`、`render` 继续保持离线且行为不变。
 - 修改 `deckkit` 格式、检查规则或模板后，同步更新 `skills/deck/claim-first/SLIDE-FORMAT.md` 与 `tests/`。

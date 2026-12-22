@@ -91,7 +91,9 @@ def build_image_parser() -> argparse.ArgumentParser:
     _add_common(import_p)
     import_p.add_argument("source", help="本地文件路径")
     import_p.add_argument("--output", default=None, help="输出文件（必须位于工作区 assets/ 下）")
-    import_p.add_argument("--kind", default=None, choices=("manual", "reuse", "ai-generated"), help="来源类型")
+    import_p.add_argument(
+        "--kind", default=None, choices=("web-search", "ai-generated", "manual", "reuse"), help="来源类型"
+    )
     import_p.add_argument("--title", default=None, help="标题")
     import_p.add_argument("--creator", default=None, help="作者或创作者")
     import_p.add_argument("--license", dest="license_name", default=None, help="许可名称")
@@ -104,6 +106,7 @@ def build_image_parser() -> argparse.ArgumentParser:
     import_p.add_argument("--limitations", default=None, help="ai-generated 的局限性说明")
     import_p.add_argument("--notes", default=None, help="备注，写入 details")
     import_p.add_argument("--max-width", dest="max_width", type=int, default=None, help="输出最长边像素上限，默认 2400")
+    import_p.add_argument("--asset-id", dest="asset_id", default=None, help="资源 ID（小写字母数字与 . _ -）")
     import_p.add_argument("--overwrite", action="store_true", help="覆盖已存在的输出文件")
     return parser
 
@@ -504,18 +507,19 @@ def _run_import(
     config = workspace.config.images
     max_width = _max_width(args, config.max_width)
     kind = _require_text(args.kind, "--kind")
-    if kind not in ("manual", "reuse", "ai-generated"):
+    if kind not in ("web-search", "ai-generated", "manual", "reuse"):
         raise supply.UsageError("unknown-credit-kind", f"未知的导入类型：{kind}")
     title = _require_text(args.title, "--title")
     creator = _require_text(args.creator, "--creator")
     license_name = _require_text(args.license_name, "--license")
+    asset_id_arg = _validate_asset_id(args.asset_id) if args.asset_id is not None else None
     accessed = args.accessed.strip() if isinstance(args.accessed, str) else None
     if accessed is not None and not accessed:
         accessed = None
     if accessed is not None and not valid_date(accessed):
         raise supply.UsageError("invalid-date", "accessed 必须是有效的 YYYY-MM-DD 日期")
-    if kind in ("manual", "reuse") and accessed is None:
-        raise supply.UsageError("missing-field", f"{kind} 需要 --accessed YYYY-MM-DD")
+    if accessed is None:
+        accessed = _today()
     notes = args.notes.strip() if isinstance(args.notes, str) and args.notes.strip() else None
     source_url_arg = (
         args.source_url.strip() if isinstance(args.source_url, str) and args.source_url.strip() else None
@@ -531,13 +535,15 @@ def _run_import(
             raise supply.UsageError("missing-credit-field", problem)
         if not license_url:
             raise supply.UsageError("missing-field", "ai-generated 需要 --license-url")
-        if accessed is None:
-            accessed = _today()
     else:
         provider = args.provider.strip() if isinstance(args.provider, str) and args.provider.strip() else None
         model = args.model.strip() if isinstance(args.model, str) and args.model.strip() else None
         prompt = args.prompt.strip() if isinstance(args.prompt, str) and args.prompt.strip() else None
         limitations = args.limitations.strip() if isinstance(args.limitations, str) and args.limitations.strip() else None
+        if kind == "web-search":
+            _require_text(args.provider, "--provider")
+            _require_text(args.source_url, "--source-url")
+            _require_text(args.license_url, "--license-url")
 
     source_raw = str(args.source)
     if re.match(r"^https?://", source_raw, re.IGNORECASE):
@@ -556,6 +562,8 @@ def _run_import(
 
     if args.output is not None:
         target, asset_rel = _resolve_asset_target(workspace_root, args.output)
+    elif asset_id_arg is not None:
+        target, asset_rel = _resolve_asset_target(workspace_root, f"assets/{asset_id_arg}.png")
     else:
         target, asset_rel = _default_import_target(workspace_root, source_path=source_path)
         target, asset_rel = _resolve_asset_target(workspace_root, asset_rel)

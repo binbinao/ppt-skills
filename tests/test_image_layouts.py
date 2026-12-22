@@ -20,7 +20,7 @@ from deckkit.model import (
     image_align,
 )
 from deckkit.renderer import build_deck
-from tests.helpers import WorkspaceCase
+from tests.helpers import WorkspaceCase, strip_visual_theme
 
 
 def make_png(path: Path, size: tuple[int, int] = (800, 450), color=(37, 99, 235)) -> None:
@@ -152,6 +152,7 @@ class ImageChecksTests(WorkspaceCase):
         self.assertIn("low-contrast", self._codes())
 
     def test_missing_credits_warns_and_existing_manifest_requires_entry(self) -> None:
+        strip_visual_theme(self.root)
         make_png(self.root / "assets" / "pic.png")
         self._replace_slide(
             "---\ntype: image\ntitle: 图片\nclaim: c\nnotes: n\nimage: assets/pic.png\nalt: 图\ncaption: 说明\n---\n"
@@ -220,6 +221,7 @@ class ImageRendererTests(WorkspaceCase):
         return Presentation(str(result.path))
 
     def test_image_full_builds_scrim_on_scrim_text_and_alt(self) -> None:
+        strip_visual_theme(self.root)
         make_png(self.root / "assets" / "wide.png", (1600, 900))
         for path in (self.root / "slides").glob("*.md"):
             path.unlink()
@@ -275,6 +277,7 @@ class ImageRendererTests(WorkspaceCase):
             self.assertIn(expected, annotate_text)
 
     def test_cover_focus_and_image_text_source(self) -> None:
+        strip_visual_theme(self.root)
         make_png(self.root / "assets" / "a.png", (1600, 400))
         for path in (self.root / "slides").glob("*.md"):
             path.unlink()

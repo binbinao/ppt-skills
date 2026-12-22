@@ -48,7 +48,13 @@
 
 ## 图片与图表
 
-- 图片说明版权与来源；可选的 `alt` 用于无障碍描述。
+- `theme.yaml` 的 `visual.image_roles` 是图片处理机器契约：`evidence`（contain、border、无遮罩）用于截图、示意图与地图；`feature`（cover、无边框、scrim 0.65）用于全出血主视觉；`gallery`（cover、border、无遮罩）用于图文分栏与图片网格。新增角色时保持 fit、frame、overlay 与版式硬约束相容。
+- 允许的素材来源与七类风格（`photo`、`illustration`、`screenshot`、`diagram`、`map`、`render-3d`、`texture`）的选用边界写入本文件；导入素材时在 `assets/manifest.yaml` 记录 `style` 与可选 `focus`，版权与 AI 来源记入 `assets/CREDITS.md`。
+- 同一份 deck 内保持明暗、饱和与噪声观感一致；`screenshot`、`diagram`、`map` 只进入 `contain` 角色，不作为全出血或网格底图。`photo` 与 `screenshot` 可以共存，但需在本文件说明各自用途。
+- `visual.composition_roles` 的六轴（weight、density、focal_side、split_bias、surface、flow）定义页面构图与节奏；`editorial`、`editorial-right`、`impact`、`impact-left`、`evidence` 是起始角色，可按本 deck 叙事调整或新增。
+- `visual.rhythm_roles` 把页面标记为 `quiet`、`steady` 或 `peak`；`visual.rhythm_rules` 的阈值可在 `theme.yaml` 调整，用 `null` 或 `false` 关闭某条 warning 时在 review 中说明理由。
+- slide 只引用 `image_role`、`composition_role`、`rhythm_role`，不写 fit、focus、scrim、frame、overlay、columns、direction 等视觉覆盖字段。
+- 图片说明版权与来源；`image`、`image_text`、`image_full`、`image_annotate` 在 v1 下都要求非空 `alt`、`caption` 与 `source`；`image_grid` 每项要求 `alt` 与 `caption`，来源按全有或全无提供。
 - 表格与图表用 `caption` 说明读法，用 `source` 标注数据来源与口径。
 - 图表必须标出单位与数据来源，可用 `unit`、`x_label`、`y_label` 显式声明。
 - 表格字号由 `theme.yaml` 的 `sizes.table` 控制，缺省回退 `sizes.column`。

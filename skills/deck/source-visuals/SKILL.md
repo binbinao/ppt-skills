@@ -5,7 +5,29 @@ description: 获取与检查演示所需图片、图表和截图素材：单一 
 
 # 视觉素材处理
 
-用于挑选、获取、验证或生成 deck 中的视觉素材。素材质量直接影响 claim 的可信度。本 skill 是素材来源、授权、AI 标注与 `assets/CREDITS.md` 的唯一工作流 owner；slide 字段语法以 `/claim-first` 的 `SLIDE-FORMAT.md` 为准，这里不重复定义。
+用于挑选、获取、验证或生成 deck 中的视觉素材。素材质量直接影响 claim 的可信度。本 skill 是素材来源、授权、AI 标注、`assets/CREDITS.md` 与 `assets/manifest.yaml` 的唯一工作流 owner；slide 字段语法以 `/claim-first` 的 `SLIDE-FORMAT.md` 为准，这里不重复定义。图片页的 `image_role`、`composition_role` 与 `rhythm_role` 由 `/claim-first` 选择并写入 slide，本 skill 只记录素材的 `style` 与 `focus` 并给出匹配建议。
+
+## Manifest 与角色匹配
+
+工作区 `theme.yaml` 含 `visual` v1 时，`assets/manifest.yaml` 以工作区相对路径为 key，记录每个被引用图片的 `style` 与 `focus`。
+
+```yaml
+assets/cover.jpg:
+  style: photo
+  focus: center
+```
+
+- `style` 必填，只能取 `photo`、`illustration`、`screenshot`、`diagram`、`map`、`render-3d`、`texture`。`photo` 包括摄影外观的 AI 图，AI 来源仍记在 `CREDITS.md`。
+- `focus` 可选，取 `center`、`top`、`bottom`、`left`、`right`，缺省 `center`。`contain` 忽略 `focus`，`cover` 用它决定裁剪重心。
+- 条目只允许 `style` 与 `focus`；未知 key 与未知字段报 error。每个被引用图片都必须有带合法 `style` 的条目，`style` 必须属于所选 `image_role.styles`。
+- 导入或替换素材后立即更新 manifest 对应条目。不得修改 `theme.yaml` 的角色来迁就素材风格；应选择 `styles` 匹配的现有角色并告知 `/claim-first`，没有合适角色时退回 `/design-deck`。
+- `CREDITS.md` 仍是版权、许可与 AI 来源的唯一出处；manifest 不记录授权信息。
+
+## 角色与版式兼容
+
+- `cover` 角色不得包含 `screenshot`、`diagram` 或 `map`。截图、流程图与地图选 `contain` 角色；`image_full` 与 `image_grid` 只能使用 `cover` + 排除这三类风格的 `image_role`。
+- `image_full` 必须使用 `overlay.mode: scrim` 的角色；`image`、`image_text`、`image_grid`、`image_annotate` 必须使用 `overlay.mode: none` 的角色。
+- `image_annotate` 必须使用 `contain`；`image_grid` 必须 `cover` + `border` + `none`。
 
 ## 检查清单
 
@@ -49,7 +71,7 @@ description: 获取与检查演示所需图片、图表和截图素材：单一 
 
 ### 可访问性与说明
 
-- 每张图片都写 `alt` 与 `caption`；`alt` 描述图像内容，`caption` 说明它支撑哪条 claim，而不只是重复画面。`alt` 缺失时检查会给出 warning，`caption` 缺失也给出 warning。
+- 每张图片都写 `alt` 与 `caption`，并在 v1 下写读者可读的 `source`；`alt` 描述图像内容，`caption` 说明它支撑哪条 claim，而不只是重复画面。`image_grid` 每项写 `alt` 与 `caption`，来源按全部逐项或全部 slide 级提供；`source` 不得出现 `CREDITS.md`、`assets/`、`../`、`file://` 或绝对路径。legacy 工作区缺少 `alt` 或 `caption` 仍给出 warning，v1 缺少任一必填项报 error。
 - 图表、截图中不可辨认的小字应重新制作或放大。
 - 颜色不应是区分数据的唯一手段；图表使用 `theme.yaml` 中的 series palette。
 
@@ -71,7 +93,7 @@ description: 获取与检查演示所需图片、图表和截图素材：单一 
 3. 确认新素材的获取方式已获用户或 ticket 授权；尚未授权时暂停并把获取素材标为 blocker 或前置步骤，不要自行联网或生图。
 4. 需要新素材时运行对应的 `deckkit image` 命令：`search/fetch` 用于网络图片，`generate` 用于 AI 图片，`import` 用于人工截图、照片、复用素材或本地 AI 输出。命令会规范化图片并更新 `assets/CREDITS.md`。
 5. 手动维护 CREDITS 时，按 `kind` 补全必填字段，并用 `width`、`height`、`sha256` 记录实际文件信息。
-6. 在 slide 文件中写 `image` 或 `images` 路径、`alt`、`caption`，需要时加 `source`、`fit`、`focus` 与标注点。
+6. 在 `assets/manifest.yaml` 为每张被引用图片登记 `style` 与 `focus`；把图片路径、`alt`、`caption`、`source`、标注点与推荐角色交给 `/claim-first` 写入 slide。不改 `theme.yaml` 角色，不在 slide 写 `fit`、`focus`、`scrim`、`frame` 等视觉覆盖字段。
 7. 运行 `deckkit check` 与 `deckkit render`，查看包含素材的页面 PNG，确认无变形、模糊、溢出、裁切焦点错误或风格冲突。
 
 ## 完成标准
@@ -79,5 +101,6 @@ description: 获取与检查演示所需图片、图表和截图素材：单一 
 - `assets/CREDITS.md` 完整且与 `assets/` 中实际文件一致；每条都有可追溯来源、授权、访问日期与 kind 必填字段。
 - AI 图片已记录 provider、model、prompt、limitations，并明确不得当作事实证据。
 - 分辨率与宽高比适合其在 slide 中的位置；cover 裁剪与 focus 正确。
-- 每张图片都有 `alt` 与 `caption`。
+- 每张图片都有 `alt` 与 `caption`；v1 下 `alt`、`caption`、`source` 均非空，`image_grid` 来源规则正确且 `source` 无内部路径。
+- `assets/manifest.yaml` 每条被引用图片都有合法 `style` 与可选 `focus`，并与所选 `image_role.styles` 匹配；`assets/CREDITS.md` 与实际文件一致。
 - `deckkit check` 通过，渲染 PNG 已目检，无明显变形、裁切、溢出或风格不一致。

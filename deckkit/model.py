@@ -11,6 +11,8 @@ from typing import Any
 import yaml
 from yaml.constructor import SafeConstructor
 
+from .visual import is_visual_v1
+
 
 class _FrontmatterLoader(yaml.SafeLoader):
     """按 YAML 1.2 习惯读取 frontmatter，避免把 60:40 解析成六十进制整数。"""
@@ -457,6 +459,7 @@ class ImageGridItem:
     caption: str
     alt: str
     focus: str
+    source: str = ""
 
 
 @dataclass(frozen=True)
@@ -467,7 +470,7 @@ class ImageAnnotation:
     label: str
 
 
-def image_grid_items(slide: Slide) -> list[ImageGridItem]:
+def image_grid_items(slide: Slide, *, legacy_visual: bool = True) -> list[ImageGridItem]:
     """读取并校验 image_grid 的 images 列表。"""
     raw = slide.value("images")
     if not isinstance(raw, list) or not 2 <= len(raw) <= 6:
@@ -479,21 +482,28 @@ def image_grid_items(slide: Slide) -> list[ImageGridItem]:
         path = item.get("path")
         if not isinstance(path, str) or not path.strip():
             raise ValueError(f"image_grid 第 {index} 张图片需要非空 path")
-        focus = str(item.get("focus", "center") or "center").strip()
-        if focus not in IMAGE_FOCUSES:
-            raise ValueError(f"image_grid 第 {index} 张图片 focus 非法：{focus}")
+        if legacy_visual:
+            focus = str(item.get("focus", "center") or "center").strip()
+            if focus not in IMAGE_FOCUSES:
+                raise ValueError(f"image_grid 第 {index} 张图片 focus 非法：{focus}")
+        else:
+            focus = "center"
         caption = item.get("caption", "")
         alt = item.get("alt", "")
+        source = item.get("source", "")
         if caption is not None and not isinstance(caption, str):
             raise ValueError(f"image_grid 第 {index} 张图片 caption 必须是字符串")
         if alt is not None and not isinstance(alt, str):
             raise ValueError(f"image_grid 第 {index} 张图片 alt 必须是字符串")
+        if source is not None and not isinstance(source, str):
+            raise ValueError(f"image_grid 第 {index} 张图片 source 必须是字符串")
         items.append(
             ImageGridItem(
                 path=path.strip(),
                 caption=(caption or "").strip(),
                 alt=(alt or "").strip(),
                 focus=focus,
+                source=(source or "").strip(),
             )
         )
     return items
@@ -508,6 +518,7 @@ def image_grid_columns(slide: Slide, items: list[ImageGridItem] | None = None) -
     if isinstance(raw, bool) or not isinstance(raw, int) or raw not in {2, 3}:
         raise ValueError("image_grid 的 columns 只能是 2 或 3")
     return raw
+
 
 
 def image_annotations(slide: Slide) -> list[ImageAnnotation]:
@@ -689,7 +700,7 @@ def parse_chart_data(body: str) -> tuple[list[str], list[tuple[str, list[float]]
     return spec.categories, spec.series
 
 
-def parse_slide(path: Path, index: int) -> Slide:
+def parse_slide(path: Path, index: int, *, legacy_visual: bool = True) -> Slide:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -712,11 +723,11 @@ def parse_slide(path: Path, index: int) -> Slide:
 
     body = match.group(2).strip()
     slide = Slide(path=path, index=index, type=slide_type, meta=meta, body=body)
-    _validate_slide(slide)
+    _validate_slide(slide, legacy_visual=legacy_visual)
     return slide
 
 
-def _validate_slide(slide: Slide) -> None:
+def _validate_slide(slide: Slide, *, legacy_visual: bool = True) -> None:
     path, t = slide.path, slide.type
     if t in {
         "title",
@@ -748,10 +759,11 @@ def _validate_slide(slide: Slide) -> None:
         if not parse_bullets(slide.body):
             raise SlideError(path, "type bullets 的正文需要至少一条要点")
     if t == "two_column":
-        try:
-            two_column_settings(slide)
-        except ValueError as exc:
-            raise SlideError(path, str(exc)) from exc
+        if legacy_visual:
+            try:
+                two_column_settings(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
         sections = parse_sections(slide.body)
         if len(sections) != 2:
             raise SlideError(path, f"type two_column 需要恰好两个 ## 分栏，得到 {len(sections)} 个")
@@ -774,60 +786,67 @@ def _validate_slide(slide: Slide) -> None:
     if t == "image":
         if not slide.value("image"):
             raise SlideError(path, "type image 需要 image 字段（相对工作区根的路径）")
-        try:
-            image_fit_focus(slide)
-        except ValueError as exc:
-            raise SlideError(path, str(exc)) from exc
+        if legacy_visual:
+            try:
+                image_fit_focus(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
     if t == "image_full":
         if not slide.value("image"):
             raise SlideError(path, "type image_full 需要 image 字段（相对工作区根的路径）")
-        try:
-            image_fit_focus(slide, default_fit="cover")
-            image_scrim(slide)
-            image_align(slide)
-        except ValueError as exc:
-            raise SlideError(path, str(exc)) from exc
+        if legacy_visual:
+            try:
+                image_fit_focus(slide, default_fit="cover")
+                image_scrim(slide)
+                image_align(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
     if t == "image_grid":
         try:
-            items = image_grid_items(slide)
-            image_grid_columns(slide, items)
+            items = image_grid_items(slide, legacy_visual=legacy_visual)
+            if legacy_visual:
+                image_grid_columns(slide, items)
         except ValueError as exc:
             raise SlideError(path, str(exc)) from exc
     if t == "image_annotate":
         if not slide.value("image"):
             raise SlideError(path, "type image_annotate 需要 image 字段（相对工作区根的路径）")
         try:
-            image_fit_focus(slide)
+            if legacy_visual:
+                image_fit_focus(slide)
             image_annotations(slide)
         except ValueError as exc:
             raise SlideError(path, str(exc)) from exc
     if t == "image_text":
         if not slide.value("image"):
             raise SlideError(path, "type image_text 需要 image 字段（相对工作区根的路径）")
-        try:
-            image_fit_focus(slide)
-        except ValueError as exc:
-            raise SlideError(path, str(exc)) from exc
-        side = str(slide.value("image_side", "left") or "left").strip()
-        if side not in {"left", "right"}:
-            raise SlideError(path, "image_side 只能是 left 或 right")
-        ratio = slide.value("image_ratio", 45)
-        if (
-            isinstance(ratio, bool)
-            or not isinstance(ratio, (int, float))
-            or not 35 <= float(ratio) <= 55
-        ):
-            raise SlideError(path, "image_ratio 必须是 35 到 55 之间的数值")
+        if legacy_visual:
+            try:
+                image_fit_focus(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
+            side = str(slide.value("image_side", "left") or "left").strip()
+            if side not in {"left", "right"}:
+                raise SlideError(path, "image_side 只能是 left 或 right")
+            ratio = slide.value("image_ratio", 45)
+            if (
+                isinstance(ratio, bool)
+                or not isinstance(ratio, (int, float))
+                or not 35 <= float(ratio) <= 55
+            ):
+                raise SlideError(path, "image_ratio 必须是 35 到 55 之间的数值")
         if not parse_bullets(slide.body):
             raise SlideError(path, "type image_text 的正文需要至少一条要点")
     if t == "cards":
-        columns = slide.value("columns", 3)
-        if isinstance(columns, bool) or not isinstance(columns, int) or columns not in {2, 3, 4}:
-            raise SlideError(path, "cards 的 columns 只能是 2、3 或 4")
+        if legacy_visual:
+            columns = slide.value("columns", 3)
+            if isinstance(columns, bool) or not isinstance(columns, int) or columns not in {2, 3, 4}:
+                raise SlideError(path, "cards 的 columns 只能是 2、3 或 4")
     if t == "process":
-        direction = process_direction(slide)
-        if direction not in {"horizontal", "vertical"}:
-            raise SlideError(path, "process 的 direction 只能是 horizontal 或 vertical")
+        if legacy_visual:
+            direction = process_direction(slide)
+            if direction not in {"horizontal", "vertical"}:
+                raise SlideError(path, "process 的 direction 只能是 horizontal 或 vertical")
     if t == "metrics":
         try:
             parse_metrics_items(slide.body)
@@ -845,4 +864,8 @@ def load_slides(workspace: Workspace) -> list[Slide]:
     files = iter_slide_files(workspace)
     if not files:
         raise DeckError("slides/ 下没有 .md 文件")
-    return [parse_slide(path, index) for index, path in enumerate(files)]
+    legacy_visual = not is_visual_v1(workspace.theme)
+    return [
+        parse_slide(path, index, legacy_visual=legacy_visual)
+        for index, path in enumerate(files)
+    ]

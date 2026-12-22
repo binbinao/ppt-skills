@@ -13,6 +13,9 @@ from typing import Any
 
 VISUAL_FOOTER_H = 0.42
 VISUAL_FOOTER_GAP = 0.16
+FULL_BLEED_SIDE_WIDTH = 0.55
+FULL_BLEED_CENTER_WIDTH = 0.65
+FULL_BLEED_TOP = 0.7
 IMAGE_TEXT_IMAGE_H = 4.8
 CARD_HEADING_GAP = 0.18
 CARD_ACCENT_H = 3 / 96
@@ -50,8 +53,31 @@ def visual_footer_text(caption: str, source: str) -> str:
     return " · ".join(parts)
 
 
-def visual_footer_height(footer: str) -> float:
-    return VISUAL_FOOTER_H + VISUAL_FOOTER_GAP if footer.strip() else 0.0
+def visual_footer_height(
+    footer: str,
+    *,
+    width: float | None = None,
+    font_pt: float = 12.0,
+    line_factor: float = 1.15,
+) -> float:
+    if not footer.strip():
+        return 0.0
+    if width is None:
+        return VISUAL_FOOTER_H + VISUAL_FOOTER_GAP
+    return estimate_paragraph_height(
+        footer, width, font_pt, line_factor=line_factor
+    ) + VISUAL_FOOTER_GAP
+
+
+def visual_footer_text_height(
+    footer: str,
+    width: float,
+    font_pt: float = 12.0,
+    line_factor: float = 1.15,
+) -> float:
+    if not footer.strip():
+        return 0.0
+    return estimate_paragraph_height(footer, width, font_pt, line_factor=line_factor)
 
 
 @dataclass(frozen=True)
@@ -155,6 +181,7 @@ class Geometry:
     card_gap: float = 0.35
     card_padding: float = 0.3
     card_radius: float = 0.12
+    claim_h: float = 0.0
 
     @property
     def content_w(self) -> float:
@@ -169,7 +196,13 @@ class Geometry:
         return 1.15
 
     @property
+    def claim_top(self) -> float:
+        return self.title_top + self.title_h + 0.02
+
+    @property
     def content_top(self) -> float:
+        if self.claim_h > 0:
+            return self.claim_top + self.claim_h + 0.08
         return 1.95
 
     @property
@@ -382,6 +415,93 @@ def full_bleed_title_top(geometry: Geometry) -> float:
 
 
 @dataclass(frozen=True)
+class Rect:
+    x: float
+    y: float
+    w: float
+    h: float
+
+    @property
+    def right(self) -> float:
+        return self.x + self.w
+
+    @property
+    def bottom(self) -> float:
+        return self.y + self.h
+
+
+@dataclass(frozen=True)
+class FullBleedLayout:
+    safe: Rect
+    title: Rect | None
+    claim: Rect
+    footer: Rect | None
+    footer_text: str
+
+    @property
+    def bottom(self) -> float:
+        points = [self.claim.bottom]
+        if self.title is not None:
+            points.append(self.title.bottom)
+        if self.footer is not None:
+            points.append(self.footer.bottom)
+        return max(points)
+
+
+def full_bleed_layout(
+    geometry: Geometry,
+    *,
+    focal_side: str,
+    title: str,
+    claim: str,
+    caption: str,
+    source: str,
+    title_pt: float,
+    claim_pt: float,
+    small_pt: float,
+    claim_h: float,
+    title_max_lines: int = 2,
+    claim_max_lines: int = 2,
+) -> FullBleedLayout:
+    """按构图角色计算 image_full 的文字安全区与真实文字块矩形。"""
+    content_w = geometry.content_w
+    width_ratio = FULL_BLEED_CENTER_WIDTH if focal_side == "center" else FULL_BLEED_SIDE_WIDTH
+    safe_w = content_w * width_ratio
+    if focal_side == "left":
+        safe_x = geometry.margin_x
+    elif focal_side == "right":
+        safe_x = geometry.margin_x + content_w - safe_w
+    else:
+        safe_x = geometry.margin_x + (content_w - safe_w) / 2
+    safe_bottom = full_bleed_footer_top(geometry)
+    safe = Rect(safe_x, FULL_BLEED_TOP, safe_w, max(safe_bottom - FULL_BLEED_TOP, 0.0))
+    footer_text = visual_footer_text(caption, source)
+    title_h = (
+        title_max_lines * title_pt * 1.05 / 72.0 if title.strip() else 0.0
+    )
+    claim_block_h = claim_h if claim.strip() else 0.0
+    footer_h = visual_footer_text_height(footer_text, safe_w, small_pt, 1.15) if footer_text else 0.0
+    gap = geometry.gap
+    stack_h = title_h + claim_block_h + footer_h
+    if title_h and (claim_block_h or footer_h):
+        stack_h += gap
+    if footer_h and (title_h or claim_block_h):
+        stack_h += gap
+    usable_h = max(safe.h, 0.0)
+    top = safe.y + max((usable_h - stack_h) / 2.0, 0.0)
+    y = top
+    title_rect: Rect | None = None
+    if title_h:
+        title_rect = Rect(safe_x, y, safe_w, title_h)
+        y += title_h + (gap if (claim_block_h or footer_h) else 0.0)
+    claim_rect = Rect(safe_x, y, safe_w, claim_block_h)
+    if claim_block_h:
+        y += claim_block_h + (gap if footer_h else 0.0)
+    footer_rect = Rect(safe_x, y, safe_w, footer_h) if footer_h else None
+    return FullBleedLayout(safe, title_rect, claim_rect, footer_rect, footer_text)
+
+
+@dataclass(frozen=True)
 class AnnotateLayout:
     split: SplitLayout
     available_h: float
@@ -431,14 +551,17 @@ def card_grid_layout(geometry: Geometry, columns: int) -> CardGridLayout:
     )
 
 
-def process_layout(geometry: Geometry, count: int, direction: str) -> ProcessLayout:
+def process_layout(
+    geometry: Geometry, count: int, direction: str, footer_h: float = 0.0
+) -> ProcessLayout:
     n = max(count, 1)
+    content_h = max(geometry.content_h - footer_h, 0.5)
     if direction == "vertical":
         text_w = max(geometry.content_w - PROCESS_DOT_D - 0.35, 0.5)
-        return ProcessLayout(direction, n, geometry.content_w, text_w, geometry.content_h / n)
+        return ProcessLayout(direction, n, geometry.content_w, text_w, content_h / n)
     node_w = geometry.content_w / n
     text_w = max(node_w - 2 * PROCESS_NODE_PAD, 0.5)
-    return ProcessLayout(direction, n, node_w, text_w, geometry.content_h)
+    return ProcessLayout(direction, n, node_w, text_w, content_h)
 
 
 def metrics_layout(geometry: Geometry, columns: int, footer_h: float = 0.0) -> MetricsLayout:

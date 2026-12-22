@@ -5,10 +5,14 @@ from pathlib import Path
 
 from deckkit.checks import check_workspace, contrast_ratio, has_errors
 from deckkit.model import DeckError, load_workspace
-from tests.helpers import WorkspaceCase
+from tests.helpers import WorkspaceCase, strip_visual_theme
 
 
 class ChecksTests(WorkspaceCase):
+    def setUp(self) -> None:
+        super().setUp()
+        strip_visual_theme(self.root)
+
     def _issues(self):
         return check_workspace(load_workspace(self.root))
 

@@ -42,3 +42,69 @@ sizes:
   table: 16
   small: 12
   metric: 72
+
+visual:
+  version: 1
+  image_roles:
+    evidence:
+      fit: contain
+      styles: [photo, screenshot, diagram, map]
+      frame: border
+      overlay: {mode: none}
+    feature:
+      fit: cover
+      styles: [photo, illustration, render-3d, texture]
+      frame: none
+      overlay: {mode: scrim, opacity: 0.65}
+    gallery:
+      fit: cover
+      styles: [photo, illustration, render-3d, texture]
+      frame: border
+      overlay: {mode: none}
+  composition_roles:
+    editorial:
+      weight: standard
+      density: standard
+      focal_side: left
+      split_bias: balanced
+      surface: plain
+      flow: horizontal
+    editorial-right:
+      weight: standard
+      density: standard
+      focal_side: right
+      split_bias: balanced
+      surface: plain
+      flow: horizontal
+    impact:
+      weight: dominant
+      density: spacious
+      focal_side: center
+      split_bias: balanced
+      surface: plain
+      flow: horizontal
+    impact-left:
+      weight: dominant
+      density: spacious
+      focal_side: left
+      split_bias: balanced
+      surface: plain
+      flow: horizontal
+    evidence:
+      weight: standard
+      density: compact
+      focal_side: left
+      split_bias: supporting
+      surface: panel
+      flow: vertical
+  rhythm_roles:
+    quiet: {beat: quiet}
+    steady: {beat: steady}
+    peak: {beat: peak}
+  rhythm_rules:
+    min_image_page_ratio: 0.25
+    max_image_page_ratio: 0.60
+    max_consecutive_image_pages: 2
+    max_consecutive_peak_pages: 1
+    max_consecutive_text_pages: 2
+    max_low_density_ratio: 0.15

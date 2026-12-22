@@ -18,7 +18,7 @@ from deckkit.credits import AI_LIMITATIONS, load_credits
 from deckkit.image_cli import image_main
 from deckkit.images import sha256_file
 from deckkit.model import load_workspace
-from tests.helpers import WorkspaceCase
+from tests.helpers import WorkspaceCase, strip_visual_theme
 from tests.test_image_supply import FakeRunner, _client, _response
 
 
@@ -725,6 +725,115 @@ class ImportCliTests(ImageCliCase):
             self.assertNotIn("source_url", entry)
             self.assertEqual(entry["width"], 100)
 
+    def test_import_defaults_accessed_and_uses_asset_id_for_default_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "diagram.jpg"
+            Image.new("RGB", (300, 200), (20, 30, 40)).save(source, format="JPEG")
+            code, out, err = _run(
+                [
+                    "import",
+                    str(source),
+                    "--kind",
+                    "manual",
+                    "--title",
+                    "Diagram",
+                    "--creator",
+                    "Me",
+                    "--license",
+                    "MIT",
+                    "--notes",
+                    "own work",
+                    "--asset-id",
+                    "hero-image",
+                    "--json",
+                ],
+                workspace=self.root,
+                env={},
+            )
+            self.assertEqual(code, 0, out + err)
+            payload = _json(out)
+            self.assertEqual(payload["asset"], "assets/hero-image.png")
+            self.assertTrue((self.root / "assets" / "hero-image.png").is_file())
+            entry = self.credits_entries()[0]
+            self.assertEqual(entry["asset"], "assets/hero-image.png")
+            self.assertEqual(entry["kind"], "manual")
+            self.assertEqual(entry["details"], "own work")
+            self.assertEqual(entry["accessed"], __import__("datetime").date.today().isoformat())
+
+    def test_import_invalid_asset_id_fails_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "pic.png"
+            source.write_bytes(_png(20, 20))
+            code, out, err = _run(
+                [
+                    "import",
+                    str(source),
+                    "--kind",
+                    "manual",
+                    "--title",
+                    "T",
+                    "--creator",
+                    "C",
+                    "--license",
+                    "Internal",
+                    "--notes",
+                    "note",
+                    "--asset-id",
+                    "Bad_ID",
+                    "--json",
+                ],
+                workspace=self.root,
+                env={},
+            )
+            self.assertEqual(code, 2, out + err)
+            self.assertEqual(_json(out)["error"]["code"], "invalid-asset-id")
+            self.assertFalse((self.root / "assets" / "Bad_ID.png").exists())
+            self.assertEqual(self.credits_entries(), [])
+
+    def test_import_web_search_requires_provenance_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "web.png"
+            source.write_bytes(_png(40, 20))
+            base = [
+                "import",
+                str(source),
+                "--kind",
+                "web-search",
+                "--title",
+                "Web photo",
+                "--creator",
+                "Alice",
+                "--license",
+                "CC BY 4.0",
+                "--provider",
+                "wikimedia-commons",
+                "--source-url",
+                "https://commons.wikimedia.org/wiki/File:Example.jpg",
+                "--license-url",
+                "https://creativecommons.org/licenses/by/4.0/",
+                "--output",
+                "assets/web-photo.png",
+            ]
+            for missing in ("--provider", "--source-url", "--license-url"):
+                args = list(base)
+                index = args.index(missing)
+                del args[index : index + 2]
+                args.append("--json")
+                with self.subTest(missing=missing):
+                    code, out, err = _run(args, workspace=self.root, env={})
+                    self.assertEqual(code, 2, out + err)
+                    self.assertEqual(_json(out)["error"]["code"], "missing-field")
+                    self.assertFalse((self.root / "assets" / "web-photo.png").exists())
+                    self.assertEqual(self.credits_entries(), [])
+            code, out, err = _run(base + ["--json"], workspace=self.root, env={})
+            self.assertEqual(code, 0, out + err)
+            entry = self.credits_entries()[0]
+            self.assertEqual(entry["kind"], "web-search")
+            self.assertEqual(entry["provider"], "wikimedia-commons")
+            self.assertEqual(entry["source_url"], "https://commons.wikimedia.org/wiki/File:Example.jpg")
+            self.assertEqual(entry["license_url"], "https://creativecommons.org/licenses/by/4.0/")
+            self.assertEqual(entry["accessed"], __import__("datetime").date.today().isoformat())
+
     def test_import_rejects_url_sources_without_network(self):
         transport, client = _client(lambda request: _response(body=_png(20, 20), url=request.url))
         code, out, err = _run(
@@ -754,6 +863,7 @@ class ImportCliTests(ImageCliCase):
         self.assertEqual(self.credits_entries(), [])
 
     def test_import_all_rights_reserved_manual_entry_passes_check(self):
+        strip_visual_theme(self.root)
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "manual.png"
             source.write_bytes(_png(1600, 900))
@@ -956,13 +1066,6 @@ class ImportCliTests(ImageCliCase):
             no_source.remove("note")
             no_source.append("--json")
             code, out, _ = _run(no_source, workspace=self.root, env={})
-            self.assertEqual(code, 2)
-            self.assertEqual(_json(out)["error"]["code"], "missing-field")
-
-            no_accessed = list(valid)
-            del no_accessed[no_accessed.index("--accessed") : no_accessed.index("--accessed") + 2]
-            no_accessed.append("--json")
-            code, out, _ = _run(no_accessed, workspace=self.root, env={})
             self.assertEqual(code, 2)
             self.assertEqual(_json(out)["error"]["code"], "missing-field")
 

@@ -26,8 +26,13 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `title` | 取决于类型 | 页面上显示的标题或断言 |
 | `claim` | 内容页必填 | 这一页要让听众记住或相信的断言 |
 | `notes` | 默认必填 | speaker notes；`deck.yaml` 的 `require_notes: false` 可关闭 |
+| `composition_role` | v1 必填 | 引用 `theme.yaml` 的 `visual.composition_roles`；决定图片侧、分栏偏置、密度、重量与部分 surface/flow |
+| `rhythm_role` | v1 必填 | 引用 `theme.yaml` 的 `visual.rhythm_roles`；决定页面权重与节奏 beat |
+| `image_role` | v1 图片页必填 | 引用 `theme.yaml` 的 `visual.image_roles`；决定图片 `fit`、`styles`、`frame` 与 `overlay` |
 
-内容页类型包括 `bullets`、`statement`、`big_number`、`quote`、`two_column`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`、`chart`。`title`、`section`、`closing` 不要求 `claim`。
+`visual` v1 工作区中所有 slide 都必须声明 `composition_role` 与 `rhythm_role`；含图片的 slide 还必须声明 `image_role`，`image_grid` 整页共用一个 `image_role`。没有隐式默认角色。缺少 `visual` 的 legacy 工作区保持旧语法，只产生一条 `legacy-visual` warning。下表中的 `ratio`、`variant`、`columns`、`direction`、`image_side`、`image_ratio`、`fit`、`focus`、`scrim`、`align` 仅用于 legacy 工作区；在 v1 工作区写这些字段（包括 `images` 条目的 `focus`）报 `forbidden-slide-field` error。
+
+内容页类型包括 `bullets`、`statement`、`big_number`、`quote`、`two_column`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`、`chart`。`title`、`section`、`closing` 不要求 `claim`。v1 下所有内容页的 `claim` 必须可渲染上屏：`statement` 与 `quote` 以主文本承载 claim，其余类型使用独立 claim 槽位。
 
 ## Slide 类型
 
@@ -39,15 +44,15 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `statement` | `title`、`claim` | `title` 就是大字断言；可选正文作为补充说明 |
 | `big_number` | `value`、`claim` | `label` 或 `title` 至少一个；可选正文；`value` 建议不超过 12 字符 |
 | `quote` | `quote` 或 `title`、`claim` | 可选 `attribution`；正文忽略 |
-| `two_column` | `title`、`claim` | 正文恰好两个 `## 分栏标题`，每个分栏用 `- ` 列表；可选 `ratio`（默认 `50:50`，范围 `30:70` 到 `70:30`）、`variant`（`plain` 或 `panel`，默认 `plain`） |
+| `two_column` | `title`、`claim` | 正文恰好两个 `## 分栏标题`，每个分栏用 `- ` 列表；legacy 可选 `ratio`（默认 `50:50`，范围 `30:70` 到 `70:30`）、`variant`（`plain` 或 `panel`，默认 `plain`）；v1 中比宽、surface 与密度由 `composition_role` 推导 |
 | `table` | `title`、`claim` | 正文为 Markdown 表格；必须含表头分隔行；最多 7 行（含表头）；可选 `caption`、`source`；分隔行支持 `:---`、`:---:`、`---:` 列对齐 |
-| `image` | `image`、`claim` | `image` 为相对工作区根的路径；可选 `title`、`caption`、`alt`、`source`、`fit`（`contain` 默认或 `cover`）、`focus`（`center` 默认、`top`、`bottom`、`left`、`right`）；`alt` 缺省回退 `caption` |
-| `image_text` | `title`、`claim`、`image` | `image_side` 为 `left` 或 `right`，默认 `left`；`image_ratio` 默认 45，范围 35 到 55；可选 `caption`、`alt`、`source`、`fit`、`focus`；`alt` 缺省产生 `missing-alt` warning；正文为短要点列表，最多 4 条 |
-| `image_full` | `claim`、`image` | 全出血封面图，`image` 以 `cover` 铺满整页并叠加 `scrim` 遮罩；可选 `title`、`caption`、`alt`、`source`、`focus`（默认 `center`）、`align`（`left` 默认或 `center`）、`scrim`（0 到 0.85，默认 `0.65`）；文字使用 `colors.on_scrim` |
-| `image_grid` | `title`、`claim`、`images` | `images` 为 2 到 6 项列表，每项必填 `path`，可选 `caption`、`alt`、`focus`；可选 `columns: 2\|3`（2 到 4 张默认 2 列，5 到 6 张默认 3 列）、`source`；单元格使用 `cover` 裁剪 |
-| `image_annotate` | `title`、`claim`、`image`、`annotations` | `annotations` 为 1 到 5 项列表，每项必填 `x`、`y`（0 到 1，相对于显示图片的位置）与 `text`，可选 `label`（默认按顺序 1、2、3...）；可选 `caption`、`alt`、`source`、`fit`（默认 `contain`）、`focus`；图片在左约 62%，编号图例在右约 38% |
-| `cards` | `title`、`claim` | 可选 `columns: 2\|3\|4`，默认 3；正文用 `## 卡片标题` 分节，卡片数必须等于 `columns`；每张卡片一段短说明或最多 2 条 `- ` 要点 |
-| `process` | `title`、`claim` | 可选 `direction: horizontal` 或 `vertical`，默认 `horizontal`；正文需要 2 到 5 个 `## 步骤标题`，每个步骤下一行短说明 |
+| `image` | `image`、`claim` | `image` 为相对工作区根的路径；legacy 可选 `title`、`caption`、`alt`、`source`、`fit`（`contain` 默认或 `cover`）、`focus`（`center` 默认、`top`、`bottom`、`left`、`right`）；`alt` 缺省回退 `caption`；v1 中 `fit`/`frame`/`overlay` 来自 `image_role`，`focus` 来自 `assets/manifest.yaml`，`alt`、`caption`、`source` 必填且非空 |
+| `image_text` | `title`、`claim`、`image` | legacy `image_side` 为 `left` 或 `right`，默认 `left`；`image_ratio` 默认 45，范围 35 到 55；legacy 可选 `caption`、`alt`、`source`、`fit`、`focus`；v1 中图片侧与宽度比例来自 `composition_role`，`fit` 来自 `image_role`，`focus` 来自 manifest，`alt`、`caption`、`source` 必填；正文为短要点列表，最多 4 条 |
+| `image_full` | `claim`、`image` | 全出血封面图，`image` 以 `cover` 铺满整页并叠加 `scrim` 遮罩；legacy 可选 `title`、`caption`、`alt`、`source`、`focus`（默认 `center`）、`align`（`left` 默认或 `center`）、`scrim`（0 到 0.85，默认 `0.65`）；v1 中 `fit: cover`、`frame: none`、`scrim` 与安全区对齐由 `image_role` / `composition_role` 推导，`alt`、`caption`、`source` 必填；文字使用 `colors.on_scrim` |
+| `image_grid` | `title`、`claim`、`images` | `images` 为 2 到 6 项列表，每项必填 `path`；legacy 可选 `caption`、`alt`、`focus`，可选 `columns: 2\|3` 与 `source`；v1 中每项 `alt`、`caption` 必填，每项可带 `source` 且必须全有或全无，全部省略时 slide 级 `source` 必填；`columns` 由 `composition_role.density` 推导，`focus` 来自 manifest；单元格使用 `cover` 裁剪与 `border` 边框 |
+| `image_annotate` | `title`、`claim`、`image`、`annotations` | `annotations` 为 1 到 5 项列表，每项必填 `x`、`y`（0 到 1，相对于显示图片的位置）与 `text`，可选 `label`（默认按顺序 1、2、3...）；legacy 可选 `caption`、`alt`、`source`、`fit`（默认 `contain`）、`focus`；v1 中 `fit` 来自角色且必须为 `contain`，`focus` 来自 manifest，`alt`、`caption`、`source` 必填；图片在左约 62%，编号图例在右约 38% |
+| `cards` | `title`、`claim` | legacy 可选 `columns: 2\|3\|4`，默认 3；v1 中列数必须等于 `## 卡片标题` 分节数，并由内容推导；每张卡片一段短说明或最多 2 条 `- ` 要点 |
+| `process` | `title`、`claim` | legacy 可选 `direction: horizontal` 或 `vertical`，默认 `horizontal`；v1 中方向来自 `composition_role.flow`；正文需要 2 到 5 个 `## 步骤标题`，每个步骤下一行短说明 |
 | `metrics` | `title`、`claim` | 正文每行 `- 数值 \| 标签 \| 可选说明`，需要 2 到 4 项；可选 `caption`、`source` |
 | `chart` | `title`、`claim` | 可选 `chart: bar` 或 `chart: line`，默认 `bar`（纵向柱状图）；正文必须是数值表格；可选 `caption`、`source`、`unit`、`x_label`、`y_label`、`number_format` |
 | `closing` | `title` | 可选正文；用于结束页 |
@@ -266,6 +271,187 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 
 `metrics` 每行写 `- 数值 | 标签 | 可选说明`，需要 2 到 4 项。数值超过 12 字符给 `metric-too-long` warning，最小字号下仍放不下报 `text-overflow` error。
 
+## Visual v1 视觉契约
+
+`theme.yaml` 存在顶层 `visual` 时启用 v1 严格模式。控制面只有一个：`theme.yaml` 的机器配置。`DESIGN.md` 记录视觉方向、素材风格边界、明暗与噪声一致性预期与角色语义供设计、构建与 review 判断；slide 只引用命名角色与内容字段；`assets/manifest.yaml` 只记录素材的 `style` 与 `focus`；`assets/CREDITS.md` 仍是授权、版权与 AI 来源的唯一出处；`deckkit check` 只做确定性校验，审美、素材是否合适与 claim 是否成立交给 `/deck-review`。
+
+### `theme.yaml` 的 `visual`
+
+```yaml
+visual:
+  version: 1
+  image_roles:
+    evidence:
+      fit: contain
+      styles: [photo, screenshot, diagram, map]
+      frame: border
+      overlay:
+        mode: none
+    feature:
+      fit: cover
+      styles: [photo, illustration, render-3d, texture]
+      frame: none
+      overlay:
+        mode: scrim
+        opacity: 0.65
+    gallery:
+      fit: cover
+      styles: [photo, illustration, render-3d, texture]
+      frame: border
+      overlay:
+        mode: none
+  composition_roles:
+    editorial:
+      image_side: left
+      split_bias: focal
+      density: standard
+      weight: balanced
+      surface: plain
+      flow: horizontal
+  rhythm_roles:
+    quiet:
+      beat: quiet
+  rhythm_rules:
+    min_image_page_ratio: 0.25
+    max_image_page_ratio: 0.60
+    max_consecutive_image_pages: 2
+    max_consecutive_peak_pages: 1
+    max_consecutive_text_pages: 2
+    max_low_density_ratio: 0.15
+```
+
+- `visual.version` 必填且只接受 `1`；版本非 1 或取值非法报 `invalid-visual` error。存在 `visual` 即启用 v1 检查。
+- 顶层只允许 `version`、`image_roles`、`composition_roles`、`rhythm_roles`、`rhythm_rules`；未知字段报 error。
+- 角色名是 deck 内标签，`deckkit` 不识别角色名，只读取角色体内的受控轴值。角色名不能为空。slide 引用的角色必须存在于对应容器，缺失或引用未知角色报 error。
+- 没有 `visual` 的旧工作区保持 legacy 行为，只产生一条 `legacy-visual` warning，继续执行旧视觉检查。
+
+#### `image_roles`
+
+每个角色必须包含 `fit`、`styles`、`frame`、`overlay`，未知字段报 error。
+
+| 字段 | 取值 |
+| --- | --- |
+| `fit` | `contain` 或 `cover` |
+| `styles` | 非空数组，元素只能是 `photo`、`illustration`、`screenshot`、`diagram`、`map`、`render-3d`、`texture`；`fit: cover` 时不得包含 `screenshot`、`diagram`、`map` |
+| `frame` | `none` 或 `border` |
+| `overlay.mode` | `none` 或 `scrim`；`mode: none` 时禁止 `opacity`；`mode: scrim` 时 `opacity` 必填且位于 `0..0.85`；`overlay` 只允许 `mode` 与 `opacity` |
+
+`style` 描述视觉形态，不描述来源性质；`photo` 包括摄影外观的 AI 生成图，AI 来源记在 `CREDITS.md`。
+
+#### `composition_roles`
+
+每个构图角色必须包含六个轴，全部必填，未知字段或非法值报 error。
+
+| 轴 | 取值 | 作用 |
+| --- | --- | --- |
+| `image_side` | `left` 或 `right` | `image_text` 的图片侧；其他版式可作为一般性构图偏好 |
+| `split_bias` | `focal`、`balanced` 或 `supporting` | 决定图文或双栏的宽度偏置 |
+| `density` | `compact`、`standard` 或 `spacious` | 按 `0.75`、`1`、`1.25` 缩放 `layout.gap`、`card_gap` 与 `card_padding` |
+| `weight` | `quiet`、`standard` 或 `dominant` | 单页视觉重量 |
+| `surface` | `plain` 或 `panel` | 仅 `two_column` 使用，控制是否加卡片底板 |
+| `flow` | `horizontal` 或 `vertical` | 仅 `process` 使用 |
+
+版式映射：
+
+- `image_text`：`focal_side` 指图片侧，禁止 `center`；`split_bias` 为 `focal` / `balanced` / `supporting` 时图片宽度分别为内容宽的 `55%` / `45%` / `35%`。
+- `two_column`：`focal_side` 指较宽的一侧；`focal_side: center` 表示 `50:50`，此时 `split_bias` 必须是 `balanced`；非 center 时较宽侧占 `65%` / `50%` / `35%`，分别对应 `focal` / `balanced` / `supporting`。`two_column` 的 `surface` 轴取角色值 `plain` 或 `panel`。
+- `cards`：列数恒等于正文 `## 卡片标题` 分节数；不再读取 `columns`。
+- `process`：`flow` 为 `horizontal` 或 `vertical`。
+- `image_grid` 列数：`compact` 下 2 张为 2 列、其余为 3 列；`standard` 下 2 到 4 张为 2 列、5 到 6 张为 3 列；`spacious` 恒为 2 列。
+
+#### `rhythm_roles`
+
+每个节奏角色必须且只能包含 `beat`，未知字段或非法值报 error。
+
+| 轴 | 取值 |
+| --- | --- |
+| `beat` | `quiet`、`steady` 或 `peak` |
+
+硬冲突（error）：
+
+- `image_full` 必须使用 `composition_role.weight: dominant` 且 `rhythm_role.beat: peak`。
+- `section` 必须使用 `composition_role.weight: quiet` 且 `rhythm_role.beat: quiet`。
+
+软组合（warning）：
+
+- `composition_role.weight: quiet` 用于 `image`、`image_text`、`image_grid`、`image_annotate`、`chart`、`table`、`metrics` 等视觉或数据页时给出 `weight-mismatch` warning。
+- `composition_role.weight: dominant` 用于 `bullets`、`two_column`、`cards`、`process` 等密集页时给出 `weight-mismatch` warning。
+- `beat: quiet` 与 `composition_role.weight: dominant` 同时出现，或 `beat: peak` 与 `composition_role.weight: quiet` 同时出现时给出 `rhythm-weight-conflict` warning。
+
+#### `rhythm_rules`
+
+六个键全部为可选项，缺省使用下表默认值。比例项范围 `0..1` 且 `min_image_page_ratio <= max_image_page_ratio`，计数项为正整数；显式写 `null` 或 `false` 关闭对应 warning。`checks` 中的旧节奏配置在 v1 下不再生效。
+
+| 键 | 默认值 | 检查 |
+| --- | --- | --- |
+| `min_image_page_ratio` | `0.25` | 图片页（`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`）占全部内容页比例，低于阈值报 `image-page-ratio` warning；内容页为 0 时跳过 |
+| `max_image_page_ratio` | `0.60` | 图片页比例超过阈值报 `image-page-ratio` warning |
+| `max_consecutive_image_pages` | `2` | 连续图片页超过阈值报 `consecutive-image-pages` warning；`title`、`section`、`closing` 打断连续序列 |
+| `max_consecutive_peak_pages` | `1` | 连续 `beat: peak` 页面超过阈值报 `consecutive-peak-pages` warning；`title`、`section`、`closing` 打断 |
+| `max_consecutive_text_pages` | `2` | 连续纯文字内容页（`bullets`、`two_column`）超过阈值报 `consecutive-text-pages` warning；`title`、`section`、`closing` 打断 |
+| `max_low_density_ratio` | `0.15` | 低密度页面（`section`、`statement`、`quote`、`big_number`）占全部内容页比例，超过阈值报 `low-density-ratio` warning；总页数不含 `title`、`closing` |
+
+滑出上述阈值只给 warning；结构性冲突（缺少角色、非法值、硬映射冲突、图片硬约束、claim 不可渲染、内容字段缺失、来源内部路径、`image_full` 安全区或对比度不足）为 error。
+
+### `assets/manifest.yaml`
+
+v1 下每个被引用的图片都必须在 `assets/manifest.yaml` 有记录，以工作区相对路径为 key：
+
+```yaml
+assets/cover.jpg:
+  style: photo
+  focus: center
+```
+
+- `style` 必填，只能是七类风格之一；`focus` 可选，取 `center`、`top`、`bottom`、`left`、`right`，缺省 `center`。
+- 只允许 `style` 与 `focus`；未知 key、未知字段、缺少 `style` 或非法 `focus` 报 error。manifest 文件不存在或条目不完整时报 error。
+- `style` 必须属于 slide 所选 `image_role.styles`，否则报 `style-not-allowed` error。
+- 被引用图片缺失对应条目报 `missing-manifest-entry` error。`focus` 只影响 `cover` 裁剪；`contain` 忽略 `focus`。
+- `manifest.yaml` 的 key 若在工作区 `slides/` 中从未被引用，报 `unknown-manifest-key` error。
+
+### 图片版式硬约束
+
+v1 下图片版式的 `fit`、`frame`、`overlay` 全部来自 `image_role`，slide 不得覆盖。角色值与版式不匹配时报 `image-role-conflict` error。
+
+| 版式 | `fit` | `frame` | `overlay` | 其他约束 |
+| --- | --- | --- | --- | --- |
+| `image` | 角色决定 | 角色决定 | 必须 `none` | `screenshot`、`diagram`、`map` 只能使用 `contain` 角色 |
+| `image_text` | 角色决定 | 角色决定 | 必须 `none` | 同上 |
+| `image_full` | 必须 `cover` | 必须 `none` | 必须 `scrim` | 不得使用 `screenshot`、`diagram`、`map` |
+| `image_grid` | 必须 `cover` | 必须 `border` | 必须 `none` | 不得使用 `screenshot`、`diagram`、`map` |
+| `image_annotate` | 必须 `contain` | 角色决定 | 必须 `none` | 可用任意风格 |
+
+### 图片内容字段与来源
+
+- `image`、`image_text`、`image_full`、`image_annotate` 的 slide 级 `alt`、`caption`、`source` 必须存在且非空；`image_grid` 每项必须有非空 `alt` 与 `caption`。
+- `image_grid` 来源二选一：所有条目都提供 `source`，或所有条目都不提供且 slide 级 `source` 必填。混用或全部缺失报 error。逐项来源在对应图注后显示，共同来源在网格下方显示一次。
+- `source` 必须是读者可读的来源说明。确定性检查（`source-internal-path` error）拦截包含 `CREDITS.md`、`assets/`、`../`、`file://`、Windows 盘符路径或行首及空白后的绝对 POSIX 路径的来源文本；`http://` 与 `https://` URL 不因路径斜杠误报。`/deck-review` 继续判断来源是否清楚可信。
+- `image_grid` 必须为 2 到 6 张；少于 2 或多于 6 报 error。除 `spacious` 且 5 到 6 张以外，最后一行未填满时报 `grid-incomplete-row` warning。
+- caption 与 source 的字号、颜色与排版由版式与 theme token 统一控制：普通版式使用小号 muted 文本，`image_full` 使用 `colors.on_scrim`。slide 不得覆盖这些样式。caption 与 source 实际高度计入 footer 槽位，溢出报 `text-overflow` error。
+
+### `image_full` 安全区与对比度
+
+- `focal_side: center` 的安全区宽为内容宽的 `65%`，文字居中；`focal_side: left` 或 `right` 的安全区宽为内容宽的 `55%`，文字靠左或靠右对齐。安全区整体位于内容区内，顶入 `0.7in` 边距，底部在 footer 区上方；标题、claim、caption、source 全部位于安全区内，不得进入 footer。
+- 安全区文字依次为可选 `title`、独立 `claim` 槽位、caption/source footer。纵向堆叠在安全区内居中，间距按实际高度分配；任一文字块高度超过安全区可用高度报 `text-overflow` error。
+- 对比度检查对每个文字块的外接矩形取并集，合并 title、claim、caption、source 的矩形；缺失文字块时取现有矩形；几何无法确定或全部缺失时回退整个安全区。在该采样区域逐像素计算 `colors.on_scrim` 与 `colors.scrim` 按 `overlay.opacity` 合成图片后的对比度，由 `_check_image_contrast` 在图片加载失败、图片缺失或遮罩配置错误时仍报已有 error，不会静默通过。低于 `4.5:1` 报 `image-contrast` error。
+- 对比度只用纯色 `colors.scrim` 与 `colors.on_scrim`，不使用渐变、半透明面板或局部蒙版。
+
+### claim 槽位
+
+- v1 下所有内容页的 `claim` 必须可渲染上屏。`statement` 与 `quote` 以主文本（statement 的 `title` 或 quote 的 `quote`）作为 claim 载体，不再额外渲染一个 claim 文本框；其余内容页使用独立 claim 槽位。
+- 独立 claim 槽位使用 `sizes.subtitle`，最多 2 行，高度按 2 行预算，位于标题区下方；文本预估超过 2 行或超过槽位高度报 `claim-overflow` error。`image_grid`、`image_annotate`、`image_text`、`image_full` 的 claim 使用所属版式的实际可用宽度与安全区检查。
+- `title`、`section`、`closing` 不要求 `claim`，也不渲染 claim 槽位。
+
+### v1 检查错误码
+
+v1 严格检查的 error 码按阶段分为：
+
+- 主题与角色：`invalid-visual`、`invalid-image-role`、`invalid-composition-role`（含 `image_text` 使用 `center` 或 `two_column` 的 `center` 未配 `balanced`）、`invalid-rhythm-role`、`invalid-rhythm-rules`、`missing-role`、`unknown-role`、`forbidden-slide-field`、`image-role-conflict`、`composition-weight-conflict`、`rhythm-conflict`。
+- 图片与 manifest：`invalid-manifest`、`unknown-manifest-field`、`missing-manifest-style`、`invalid-manifest-style`、`invalid-manifest-focus`、`missing-manifest`、`missing-manifest-entry`、`unknown-manifest-key`、`style-not-allowed`、`missing-alt`、`missing-caption`、`missing-source`、`invalid-source`、`grid-source-mismatch`。
+- 版面与渲染：`claim-overflow`、`text-overflow`、`title-overflow`、`image-contrast`、`missing-image`、`parse-error`。
+
+v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报一次）、`grid-incomplete-row`、`weight-mismatch`、`rhythm-weight-conflict`、`image-page-ratio`、`consecutive-image-pages`、`consecutive-peak-pages`、`consecutive-text-pages`、`low-density-ratio`、`metric-too-long`、`missing-credit` 等。v1 下旧检查中的 `missing-alt`、`missing-caption`、`missing-source` 对图片页升级为 error；其他旧版式检查继续保留。
+
 ## 工作区配置
 
 ### `deck.yaml`
@@ -300,6 +486,7 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 | `layout` | `margin_x`、`gap`、`card_gap`、`card_padding`、`card_radius` | 单位 inch，默认依次为 `0.7`、`0.5`、`0.35`、`0.3`、`0.12`；缺省 token 自动使用默认值，非正数或非数值报 `invalid-layout` error |
 | `fonts` | `heading`、`body` | 字体名，必须本机可用 |
 | `sizes` | `title`、`subtitle`、`section`、`statement`、`label`、`body`、`column`、`table`、`small`、`metric` | 字号，单位 pt；`table` 可选，缺省回退 `column` |
+| `visual` | `version`、`image_roles`、`composition_roles`、`rhythm_roles`、`rhythm_rules` | 可选；存在即启用 visual v1 严格模式，完整 schema 与规则见上文 `Visual v1 视觉契约` |
 
 颜色对比度要求：`text` 对 `background` ≥ 4.5:1，`muted` 对 `background` ≥ 4.5:1，`on_accent` 对 `accent` ≥ 4.5:1，`on_scrim` 对 `scrim` ≥ 4.5:1，`accent` 对 `background` ≥ 3:1。`border` 只校验十六进制格式，不参与文本对比度检查。
 
@@ -331,6 +518,8 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 - `image`、`image_text`、`image_full`、`image_grid` 或 `image_annotate` 引用的图片文件检查（见上）
 - 页数超过 `max_slides` 或 `ceil(duration_min * 2)`
 - 主题颜色非法、文本与 `on_scrim` 对比度不足、`layout` token 非数值或越界、字体字段不是非空字符串、正文字号或 `sizes.table` 小于 `min_font_pt`
+- visual v1：`visual.version` 非 1、角色缺失或未知、角色字段缺失/未知/越界、slide 使用禁止视觉字段、`image_role` 与版式硬约束冲突、manifest 缺失条目或未知 key、图片 `style` 不匹配角色 `styles`、图片页 `alt`/`caption`/`source` 缺失、`image_grid` 来源混用或全缺、`source` 内部路径、`image_full` 安全区溢出与合成对比度低于 4.5:1、独立 claim 槽位超过 2 行或槽位高度
+- visual v1 warning：`legacy-visual`（每个 legacy workspace 一次）、`image_grid` 未填满行、rhythm weight 组合警告、图片页比例/连续图片页/连续 peak/连续文字页/低密度比例超过 `visual.rhythm_rules` 阈值
 
 估算基于 `deckkit/layout.py` 的几何与字符宽度模型，使用与渲染器一致的区域尺寸；表格行高由检查器与渲染器共用 `estimate_table_layout`。`deckkit check` 不检查字体是否本机可用，字体可用性由 `setup-deck-skills` 与工作区初始化验证。
 
@@ -369,7 +558,7 @@ deckkit image import <local-file> --kind web-search|ai-generated|manual|reuse \
 
 通用选项：`--workspace <dir>` 指定工作区（默认当前目录）；`--json` 输出机器可读结果，可放在子命令任意位置或 `image` 之后。`search` 默认 `--limit 10`（最大 20）、`--license-type commercial`（`all` 不过滤商业使用），不写入工作区。`fetch` 从 Commons 或 Openverse 按 provider ID 下载，拒绝不允许商业使用或衍生作品的许可；`generate` 调用 inference.sh、OpenAI 或 Gemini，未指定 `--model` 时使用 provider 默认模型，`--aspect-ratio` 为 `W:H` 正整数比例，未指定时使用 provider 默认尺寸。
 
-`fetch`、`generate` 与 `import` 的输出必须位于当前工作区 `assets/` 下，仅支持 `.png`、`.jpg`、`.jpeg`；未指定 `--output` 时按资源 ID 生成默认文件名，或使用 `--asset-id` 生成 `assets/<asset-id>.png`。`--max-width` 控制输出最长边上限（默认 2400，不放大原图）；输出统一应用 EXIF 方向、去除元数据并原子写入。`import` 不执行 `supply.license_allowed` 许可过滤，手工条目可显式登记 `User-provided`、`All rights reserved` 等许可；`--kind manual` 或 `reuse` 必须提供 `--source-url` 或 `--notes`；`--kind ai-generated` 必须提供 `--provider`、`--model`、`--prompt`、`--limitations`（须同时说明不得作为事实证据与可能含 artifacts/错误细节）与 `--license-url`；`--accessed` 缺省使用当天日期，非法日期报错。本地源文件已在 `assets/` 内且目标路径相同时只登记 CREDITS，不复制也不重编码；目标已存在且未指定 `--overwrite` 时报 `output-exists`。失败的 import 不会留下部分文件或错误 CREDITS 条目。
+`fetch`、`generate` 与 `import` 的输出必须位于当前工作区 `assets/` 下，仅支持 `.png`、`.jpg`、`.jpeg`；未指定 `--output` 时按资源 ID 生成默认文件名，或使用 `--asset-id` 生成 `assets/<asset-id>.png`。`--max-width` 控制输出最长边上限（默认 2400，不放大原图）；输出统一应用 EXIF 方向、去除元数据并原子写入。`import` 不执行 `supply.license_allowed` 许可过滤，手工条目可显式登记 `User-provided`、`All rights reserved` 等许可；`--kind web-search` 必须提供 `--provider`、`--source-url` 与 `--license-url`；`--kind manual` 或 `reuse` 必须提供 `--source-url` 或 `--notes`；`--kind ai-generated` 必须提供 `--provider`、`--model`、`--prompt`、`--limitations`（须同时说明不得作为事实证据与可能含 artifacts/错误细节）与 `--license-url`；`--accessed` 缺省使用当天日期，非法日期报错。本地源文件已在 `assets/` 内且目标路径相同时只登记 CREDITS，不复制也不重编码；目标已存在且未指定 `--overwrite` 时报 `output-exists`。失败的 import 不会留下部分文件或错误 CREDITS 条目。
 
 凭据只从环境变量读取：Commons 无需密钥（可选 `DECK_IMAGE_USER_AGENT`）；Openverse 可选 `OPENVERSE_CLIENT_ID` 与 `OPENVERSE_CLIENT_SECRET`；inference.sh 需要 `INFERENCE_API_KEY` 与 PATH 中的 `belt`、`infsh` 或 `inferencesh`；OpenAI Images 需要 `OPENAI_API_KEY`；Gemini Images 需要 `GOOGLE_API_KEY` 或 `GEMINI_API_KEY`。联网 URL 只允许有效公开 HTTPS 地址，拒绝 localhost、内网、回环、链路本地、保留地址及解析到非公开地址的域名；重定向最多 5 次并重新校验目标与剥离跨域敏感请求头；下载超过上限、超时或 HTTP 错误都会失败。`deck.yaml` 的 `images.timeout_sec`（默认 300 秒）是生成总超时，包含 OpenAI URL 响应的图片下载。
 

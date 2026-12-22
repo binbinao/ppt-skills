@@ -9,6 +9,17 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 
 先阅读同目录的 [SLIDE-FORMAT.md](SLIDE-FORMAT.md)，它定义了 slide 文件的全部语法、类型和 deckkit 行为。
 
+## Visual v1 角色
+
+当工作区 `theme.yaml` 含 `visual` v1 控制面时，slide 只选择已有角色，不写逐页视觉参数。
+
+- 每张 slide 必须声明 `composition_role` 与 `rhythm_role`；含图片的 slide 还必须声明 `image_role`，`image_grid` 整页共用一个 `image_role`。
+- 依据 claim 形态、证据与 `DESIGN.md` 从 `theme.yaml` 的 `composition_roles`、`rhythm_roles`、`image_roles` 中选择语义匹配的角色。`image_text` 需要非 `center` 的 `focal_side`，`two_column` 使用 `center` 时角色必须是 `balanced`，`image_full` 需要 `dominant` + `peak` 与 `scrim` 图片角色，`section` 使用 `quiet`。
+- 不得在 slide 写 `ratio`、`variant`、`columns`、`direction`、`image_side`、`image_ratio`、`fit`、`focus`、`scrim`、`align`、`frame`、`overlay` 等禁止字段。`images` 条目只保留 `path`、`alt`、`caption` 与来源，素材的 `style` 与 `focus` 写在 `assets/manifest.yaml`。
+- 没有语义匹配的角色时，不要自行改 `theme.yaml`，回到 `/design-deck` 新增角色。素材风格与角色的 `styles` 不匹配时，交给 `/source-visuals` 更换素材或调整 manifest，不要放宽角色风格边界。
+- 图片页在 v1 下要求非空 `alt`、`caption`、`source`；`image_grid` 每项要求 `alt` 与 `caption`，来源按逐项或 slide 级全有或全无提供，且不得出现 `CREDITS.md`、`assets/` 等内部路径。`source` 是面向读者的来源说明，授权真源仍是 `assets/CREDITS.md`。
+- 渲染后确认 claim 真正上屏：`statement` 与 `quote` 以主文本作为 claim 载体，其他内容页使用独立 claim 槽位。`image_full` 确认标题、claim、caption、source 全部位于安全区且可读。
+
 ## 什么是好的 slide 检查
 
 每张内容页都必须有：
@@ -41,7 +52,8 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - 标题、要点与视觉元素是否对齐，留白是否失衡
 - 对比度与字号层级是否清楚，颜色是否符合 `theme.yaml`
 - 图表与表格是否有标题、caption、单位与 source；图片是否有 caption 或 alt；表格是否过于拥挤
-- 图片是否变形、截断或分辨率不足
+- 图片是否变形、截断或分辨率不足；v1 下 `contain` / `cover`、`focus` 与角色 `styles` 是否匹配，AI 图片是否披露
+- 每页 claim 是否可见且与内容一致；`statement`、`quote` 的主文本是否承担 claim；`image_full` 文字是否在安全区内
 - 每页是否只有一个主视觉，信息密度是否适合演讲时长
 - 页面是否有具体信息量，还是像提纲占位；是否存在大块未使用的空白
 - speaker notes 是否与页面 claim 一致，是否包含口播时真正需要说的 context
@@ -61,4 +73,5 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - `deckkit check` 退出码为 0，或所有 warning 已解释并接受。
 - `deckkit render` 生成当前页 PNG，agent 已实际查看并确认无明显视觉缺陷。
 - 页面满足 ticket 的 claim、证据与 notes 要求。
+- v1 workspace 中角色声明完整且合法，slide 未使用禁止视觉字段；图片 `alt`、`caption`、`source`、manifest `style`/`focus` 与 CREDITS 记录齐全。
 - 如果发现新的事实、术语或不可逆决策，按 `/narrative-modeling` 更新 `GLOSSARY.md` 或 ADR。

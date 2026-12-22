@@ -29,3 +29,10 @@ class WorkspaceCase(unittest.TestCase):
         text = self.read_slide(name)
         self.assertIn(old, text)
         self.write_slide(name, text.replace(old, new))
+
+
+def strip_visual_theme(root: Path) -> None:
+    path = root / "theme.yaml"
+    text = path.read_text(encoding="utf-8")
+    if "\nvisual:\n" in text:
+        path.write_text(text.split("\nvisual:\n", 1)[0] + "\n", encoding="utf-8")
