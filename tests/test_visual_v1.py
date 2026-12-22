@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 from PIL import Image
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 
 from deckkit.checks import check_workspace, has_errors
 from deckkit.layout import full_bleed_footer_top, full_bleed_layout, geometry_from_theme
@@ -587,6 +588,47 @@ class VisualRenderTests(VisualV1Case):
             self.assertTrue(any(expected in text for text in texts), expected)
         self.assertEqual(sum(1 for shape in prs.slides[3].shapes if shape.shape_type == 13), 1)
         self.assertFalse(has_errors(check_workspace(load_workspace(self.root))))
+
+    def test_cards_footer_renders_and_reserves_space(self) -> None:
+        self._write(
+            "01-cards.md",
+            "---\n"
+            "type: cards\n"
+            "title: 卡片页\n"
+            "claim: 卡片页的主张\n"
+            "composition_role: editorial\n"
+            "rhythm_role: steady\n"
+            "caption: 卡片对照\n"
+            "source: 示例机构发布\n"
+            "notes: n\n"
+            "---\n\n"
+            "## 一\n短说明\n\n## 二\n短说明\n",
+        )
+        self.assertFalse(has_errors(self._issues()))
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        slide = prs.slides[0]
+        shapes = list(slide.shapes)
+        footer_shape = next(
+            (
+                shape
+                for shape in shapes
+                if shape.has_text_frame
+                and shape.text_frame.text == "卡片对照 · 来源：示例机构发布"
+            ),
+            None,
+        )
+        self.assertIsNotNone(footer_shape)
+        footer_top = footer_shape.top / 914400
+        cards = [
+            shape
+            for shape in shapes
+            if shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
+            and shape.auto_shape_type == MSO_SHAPE.ROUNDED_RECTANGLE
+        ]
+        self.assertEqual(len(cards), 2)
+        for card in cards:
+            self.assertLessEqual((card.top + card.height) / 914400, footer_top + 0.01)
 
     def test_process_and_two_column_footers_render(self) -> None:
         self._write(

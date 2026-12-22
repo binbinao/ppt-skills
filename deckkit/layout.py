@@ -535,19 +535,20 @@ def annotate_legend_height(texts: list[str], text_width: float, font_pt: float, 
     return sum(heights) + item_gap * (len(texts) - 1)
 
 
-def card_grid_layout(geometry: Geometry, columns: int) -> CardGridLayout:
+def card_grid_layout(geometry: Geometry, columns: int, footer_h: float = 0.0) -> CardGridLayout:
     gap = geometry.card_gap
     card_w = max((geometry.content_w - gap * (columns - 1)) / columns, 0.1)
     padding = geometry.card_padding
+    card_h = max(geometry.content_h - footer_h, 0.5)
     return CardGridLayout(
         columns=columns,
         card_w=card_w,
-        card_h=geometry.content_h,
+        card_h=card_h,
         card_gap=gap,
         padding=padding,
         radius=geometry.card_radius,
         inner_w=max(card_w - 2 * padding, 0.1),
-        inner_h=max(geometry.content_h - 2 * padding, 0.1),
+        inner_h=max(card_h - 2 * padding, 0.1),
     )
 
 
