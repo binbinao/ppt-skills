@@ -451,12 +451,28 @@ def image_align(slide: Slide) -> str:
     return align
 
 
-def image_grid_items(slide: Slide) -> list[dict[str, str]]:
+@dataclass(frozen=True)
+class ImageGridItem:
+    path: str
+    caption: str
+    alt: str
+    focus: str
+
+
+@dataclass(frozen=True)
+class ImageAnnotation:
+    x: float
+    y: float
+    text: str
+    label: str
+
+
+def image_grid_items(slide: Slide) -> list[ImageGridItem]:
     """读取并校验 image_grid 的 images 列表。"""
     raw = slide.value("images")
     if not isinstance(raw, list) or not 2 <= len(raw) <= 6:
         raise ValueError("image_grid 的 images 需要 2 至 6 项")
-    items: list[dict[str, str]] = []
+    items: list[ImageGridItem] = []
     for index, item in enumerate(raw, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"image_grid 第 {index} 张图片必须是 mapping")
@@ -473,17 +489,17 @@ def image_grid_items(slide: Slide) -> list[dict[str, str]]:
         if alt is not None and not isinstance(alt, str):
             raise ValueError(f"image_grid 第 {index} 张图片 alt 必须是字符串")
         items.append(
-            {
-                "path": path.strip(),
-                "caption": (caption or "").strip(),
-                "alt": (alt or "").strip(),
-                "focus": focus,
-            }
+            ImageGridItem(
+                path=path.strip(),
+                caption=(caption or "").strip(),
+                alt=(alt or "").strip(),
+                focus=focus,
+            )
         )
     return items
 
 
-def image_grid_columns(slide: Slide, items: list[dict[str, str]] | None = None) -> int:
+def image_grid_columns(slide: Slide, items: list[ImageGridItem] | None = None) -> int:
     """读取 image_grid 列数：缺省 4 张及以内为 2 列，否则 3 列。"""
     raw = slide.value("columns")
     if raw is None:
@@ -494,12 +510,12 @@ def image_grid_columns(slide: Slide, items: list[dict[str, str]] | None = None) 
     return raw
 
 
-def image_annotations(slide: Slide) -> list[dict[str, Any]]:
+def image_annotations(slide: Slide) -> list[ImageAnnotation]:
     """读取并校验 image_annotate 的 annotations 列表。"""
     raw = slide.value("annotations")
     if not isinstance(raw, list) or not 1 <= len(raw) <= 5:
         raise ValueError("image_annotate 的 annotations 需要 1 至 5 项")
-    items: list[dict[str, Any]] = []
+    items: list[ImageAnnotation] = []
     for index, item in enumerate(raw, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"image_annotate 第 {index} 个标注必须是 mapping")
@@ -521,12 +537,12 @@ def image_annotations(slide: Slide) -> list[dict[str, Any]]:
         else:
             label = str(label_raw).strip()
         items.append(
-            {
-                "x": float(item["x"]),
-                "y": float(item["y"]),
-                "text": text.strip(),
-                "label": label,
-            }
+            ImageAnnotation(
+                x=float(item["x"]),
+                y=float(item["y"]),
+                text=text.strip(),
+                label=label,
+            )
         )
     return items
 

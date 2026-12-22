@@ -565,6 +565,20 @@ def _http_failure(provider: str, response: HttpResponse, env: Mapping[str, str] 
     return ProviderError("provider-error", message)
 
 
+def _redacted_call(
+    call: Callable[[], Any],
+    env: Mapping[str, str] | None,
+    extras: Sequence[str] = (),
+) -> Any:
+    try:
+        return call()
+    except SupplyError as exc:
+        message = redact_secrets(exc.message, env, extras)
+        if message != exc.message:
+            raise type(exc)(exc.code, message, exc.exit_code) from None
+        raise
+
+
 def _request_json(
     client: HttpClient,
     provider: str,
@@ -579,8 +593,8 @@ def _request_json(
     extras: Sequence[str] = (),
     max_bytes: int = 8 * 1024 * 1024,
 ) -> Any:
-    try:
-        response = client.request(
+    response = _redacted_call(
+        lambda: client.request(
             method,
             url,
             headers=headers,
@@ -588,12 +602,10 @@ def _request_json(
             timeout=timeout,
             max_bytes=max_bytes,
             retries=retries,
-        )
-    except SupplyError as exc:
-        message = redact_secrets(exc.message, env, extras)
-        if message != exc.message:
-            raise type(exc)(exc.code, message, exc.exit_code) from None
-        raise
+        ),
+        env,
+        extras,
+    )
     if response.status != 200:
         raise _http_failure(provider, response, env, extras)
     try:
@@ -1101,23 +1113,21 @@ def download_image(
     max_bytes: int = 20 * 1024 * 1024,
     timeout: float = 30.0,
     env: Mapping[str, str] | None = None,
+    retries: int = 1,
 ) -> bytes:
     http = client or HttpClient()
     ua = _resolve_user_agent(user_agent, env)
-    try:
-        response = http.request(
+    response = _redacted_call(
+        lambda: http.request(
             "GET",
             url,
             headers={"User-Agent": ua, "Accept": "image/*,*/*;q=0.8"},
             timeout=timeout,
             max_bytes=max_bytes,
-            retries=1,
-        )
-    except SupplyError as exc:
-        message = redact_secrets(exc.message, env)
-        if message != exc.message:
-            raise type(exc)(exc.code, message, exc.exit_code) from None
-        raise
+            retries=retries,
+        ),
+        env,
+    )
     if response.status != 200:
         detail = _error_detail(response, env)
         message = f"图片下载失败（HTTP {response.status}）"
@@ -1288,12 +1298,21 @@ def _generate_inference(
         raise ProviderError("generation-failed", "inference.sh 返回的文件不是有效图片")
 
 
+def _generation_timeout(deadline: float, clock: Callable[[], float], timeout_total: float) -> float:
+    remaining = deadline - clock()
+    if remaining <= 0:
+        raise SupplyError("timeout", f"图片生成超时（{timeout_total:g} 秒）", 1)
+    return remaining
+
+
 def _generate_openai(
     prompt: str,
     *,
     model: str,
     aspect_ratio: str | None,
-    timeout_sec: float,
+    deadline: float,
+    clock: Callable[[], float],
+    timeout_total: float,
     env: Mapping[str, str] | None,
     client: HttpClient,
     max_bytes: int,
@@ -1311,21 +1330,19 @@ def _generate_openai(
         "Accept": "application/json",
     }
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    try:
-        response = client.request(
+    response = _redacted_call(
+        lambda: client.request(
             "POST",
             OPENAI_IMAGES_URL,
             headers=headers,
             data=data,
-            timeout=timeout_sec,
+            timeout=_generation_timeout(deadline, clock, timeout_total),
             max_bytes=max(64 * 1024 * 1024, max_bytes * 2),
             retries=0,
-        )
-    except SupplyError as exc:
-        message = redact_secrets(exc.message, env, [api_key])
-        if message != exc.message:
-            raise type(exc)(exc.code, message, exc.exit_code) from None
-        raise
+        ),
+        env,
+        [api_key],
+    )
     if response.status != 200:
         raise _http_failure("OpenAI", response, env, [api_key])
     try:
@@ -1345,8 +1362,9 @@ def _generate_openai(
             user_agent=DEFAULT_IMAGE_USER_AGENT,
             client=client,
             max_bytes=max_bytes,
-            timeout=timeout_sec,
+            timeout=_generation_timeout(deadline, clock, timeout_total),
             env=env,
+            retries=0,
         )
     raise ProviderError("provider-error", "OpenAI 响应缺少 b64_json 或 url")
 
@@ -1356,7 +1374,9 @@ def _generate_gemini(
     *,
     model: str,
     aspect_ratio: str | None,
-    timeout_sec: float,
+    deadline: float,
+    clock: Callable[[], float],
+    timeout_total: float,
     env: Mapping[str, str] | None,
     client: HttpClient,
     max_bytes: int,
@@ -1382,21 +1402,19 @@ def _generate_gemini(
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
-    try:
-        response = client.request(
+    response = _redacted_call(
+        lambda: client.request(
             "POST",
             url,
             headers=headers,
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            timeout=timeout_sec,
+            timeout=_generation_timeout(deadline, clock, timeout_total),
             max_bytes=max(64 * 1024 * 1024, max_bytes * 2),
             retries=0,
-        )
-    except SupplyError as exc:
-        message = redact_secrets(exc.message, env, [api_key])
-        if message != exc.message:
-            raise type(exc)(exc.code, message, exc.exit_code) from None
-        raise
+        ),
+        env,
+        [api_key],
+    )
     if response.status != 200:
         raise _http_failure("Gemini", response, env, [api_key])
     try:
@@ -1437,6 +1455,7 @@ def generate_image(
     runner: Callable[..., Any] | None = None,
     which: Callable[[str], str | None] | None = None,
     max_bytes: int = 20 * 1024 * 1024,
+    clock: Callable[[], float] = time.monotonic,
 ) -> GenerationResult:
     if provider not in DEFAULT_GENERATION_MODELS:
         raise UsageError("invalid-provider", f"不支持的生成 provider：{provider}")
@@ -1464,13 +1483,17 @@ def generate_image(
             which=which,
         )
     else:
+        timeout_total = float(timeout_sec)
+        deadline = clock() + timeout_total
         http = client or HttpClient()
         if provider == "openai":
             data = _generate_openai(
                 prompt.strip(),
                 model=selected_model,
                 aspect_ratio=aspect_ratio,
-                timeout_sec=float(timeout_sec),
+                deadline=deadline,
+                clock=clock,
+                timeout_total=timeout_total,
                 env=env,
                 client=http,
                 max_bytes=max_bytes,
@@ -1480,7 +1503,9 @@ def generate_image(
                 prompt.strip(),
                 model=selected_model,
                 aspect_ratio=aspect_ratio,
-                timeout_sec=float(timeout_sec),
+                deadline=deadline,
+                clock=clock,
+                timeout_total=timeout_total,
                 env=env,
                 client=http,
                 max_bytes=max_bytes,

@@ -6,7 +6,7 @@ assets:
   title: 逐页检查清单（AI 生成概念示意）
   creator: Pollinations.ai / FLUX.1-schnell
   source_url: https://image.pollinations.ai/prompt/Warm%20editorial%20still%20life%20of%20a%20clipboard%20with%20blank%20checklist%20paper%2C%20a%20pen%20and%20two%20sticky%20notes%20on%20a%20cream%20desk%2C%20deep%20teal%20and%20ochre%20accents%2C%20flat%20minimalist%20illustration%2C%20no%20text%2C%20no%20letters%2C%20no%20words%2C%20wide%2016%3A9?width=1024&height=576&nologo=true&model=black-forest-labs/flux.1-schnell
-  license: FLUX.1-schnell 模型许可（Apache-2.0）；Pollinations 服务条款未核验
+  license: FLUX.1-schnell 模型许可（Apache-2.0，商用前须复核）；Pollinations 服务条款已核验（2026-12-13）
   license_url: https://huggingface.co/black-forest-labs/FLUX.1-schnell/blob/main/LICENSE
   accessed: '2026-12-22'
   provider: pollinations
@@ -14,9 +14,8 @@ assets:
   prompt: Warm editorial still life of a clipboard with blank checklist paper, a pen
     and two sticky notes on a cream desk, deep teal and ochre accents, flat minimalist
     illustration, no text, no letters, no words, wide 16:9
-  limitations: 免费公共端点，无 SLA；服务条款与模型许可未核验，商用前须复核；因配置的 deckkit 提供方无凭据而在外部生成；右下角带 pollinations.ai
-    水印；输出为 1024x576 概念示意，不得作为事实证据，可能含 artifacts 或错误细节；纸面线条为不可读装饰，不是真实清单。
-  details: 由 Pollinations 公共图像 API 在外部生成（HTTP 200，1024x576 JPEG），非 deckkit 内置 provider；画面为剪贴板、笔与清单纸张的静物概念示意。
+  limitations: Pollinations 免费公共端点（API Classic 无需密钥或登录），无 SLA；服务条款已核验（2026-12-13），模型许可（FLUX.1-schnell，Apache-2.0）商用前仍须复核；因配置的 deckkit 提供方无凭据而使用外部生成；输出带 pollinations.ai 水印及工具 artifacts；输出为 1024x576 概念示意，不得作为事实证据，可能含 artifacts 或错误细节；纸面线条为不可读装饰，不是真实清单。
+  details: 由 Pollinations 公共图像 API 在外部生成（HTTP 200，1024x576 JPEG），非 deckkit 内置 provider；服务条款 https://pollinations.ai/legal/TERMS_OF_SERVICE.md 最后更新于 2026-12-13，官方文档 https://gen.pollinations.ai/docs 说明免费 API Classic 无需密钥或登录；画面为剪贴板、笔与清单纸张的静物概念示意。
   width: 1024
   height: 576
   sha256: 7585995e24a1e05658e7337ca0f3514e44f698cc1245f58b5237e98b66c4fb32
@@ -25,7 +24,7 @@ assets:
   title: 可验证的演示工作流（AI 生成概念示意）
   creator: Pollinations.ai / FLUX.1-schnell
   source_url: https://image.pollinations.ai/prompt/Minimal%20editorial%20illustration%20of%20a%20tidy%20stack%20of%20paper%20slides%20on%20a%20warm%20cream%20desk%2C%20linked%20by%20flowing%20ochre%20arrows%20and%20small%20checkmark%20nodes%2C%20soft%20paper%20texture%2C%20warm%20ochre%20deep%20teal%20and%20cream%20palette%2C%20flat%20editorial%20style%2C%20no%20text%2C%20no%20letters%2C%20no%20words%2C%20balanced%20composition%2C%20wide%2016%3A9?width=1600&height=900&nologo=true&model=black-forest-labs/flux.1-schnell
-  license: FLUX.1-schnell 模型许可（Apache-2.0）；Pollinations 服务条款未核验
+  license: FLUX.1-schnell 模型许可（Apache-2.0，商用前须复核）；Pollinations 服务条款已核验（2026-12-13）
   license_url: https://huggingface.co/black-forest-labs/FLUX.1-schnell/blob/main/LICENSE
   accessed: '2026-12-22'
   provider: pollinations
@@ -34,9 +33,8 @@ assets:
     cream desk, linked by flowing ochre arrows and small checkmark nodes, soft paper
     texture, warm ochre deep teal and cream palette, flat editorial style, no text,
     no letters, no words, balanced composition, wide 16:9
-  limitations: 免费公共端点，无 SLA；服务条款与模型许可未核验，商用前须复核；因配置的 deckkit 提供方无凭据而在外部生成；右下角带 pollinations.ai
-    水印；输出为 1024x576 概念示意，不得作为事实证据，可能含 artifacts 或错误细节，不含文字。
-  details: 由 Pollinations 公共图像 API 在外部生成（HTTP 200，1024x576 JPEG），非 deckkit 内置 provider；画面为纸张堆叠与曲线装饰的概念示意，不是对真实流程的写实描绘。
+  limitations: Pollinations 免费公共端点（API Classic 无需密钥或登录），无 SLA；服务条款已核验（2026-12-13），模型许可（FLUX.1-schnell，Apache-2.0）商用前仍须复核；因配置的 deckkit 提供方无凭据而使用外部生成；输出带 pollinations.ai 水印及工具 artifacts；输出为 1024x576 概念示意，不得作为事实证据，可能含 artifacts 或错误细节，不含文字。
+  details: 由 Pollinations 公共图像 API 在外部生成（HTTP 200，1024x576 JPEG），非 deckkit 内置 provider；服务条款 https://pollinations.ai/legal/TERMS_OF_SERVICE.md 最后更新于 2026-12-13，官方文档 https://gen.pollinations.ai/docs 说明免费 API Classic 无需密钥或登录；画面为纸张堆叠与曲线装饰的概念示意，不是对真实流程的写实描绘。
   width: 1024
   height: 576
   sha256: 6f046bdfca372b3d770918edc7a8d885642c479fc8723fcf5bd5c8f2708c075f
@@ -107,8 +105,8 @@ assets:
 
 | Asset | Kind | Title | Creator | License | Source | Accessed |
 | --- | --- | --- | --- | --- | --- | --- |
-| assets/ai-checklist.jpg | ai-generated | 逐页检查清单（AI 生成概念示意） | Pollinations.ai / FLUX.1-schnell | FLUX.1-schnell 模型许可（Apache-2.0）；Pollinations 服务条款未核验 | https://image.pollinations.ai/prompt/Warm%20editorial%20still%20life%20of%20a%20clipboard%20with%20blank%20checklist%20paper%2C%20a%20pen%20and%20two%20sticky%20notes%20on%20a%20cream%20desk%2C%20deep%20teal%20and%20ochre%20accents%2C%20flat%20minimalist%20illustration%2C%20no%20text%2C%20no%20letters%2C%20no%20words%2C%20wide%2016%3A9?width=1024&height=576&nologo=true&model=black-forest-labs/flux.1-schnell | 2026-12-22 |
-| assets/ai-slide-stack.jpg | ai-generated | 可验证的演示工作流（AI 生成概念示意） | Pollinations.ai / FLUX.1-schnell | FLUX.1-schnell 模型许可（Apache-2.0）；Pollinations 服务条款未核验 | https://image.pollinations.ai/prompt/Minimal%20editorial%20illustration%20of%20a%20tidy%20stack%20of%20paper%20slides%20on%20a%20warm%20cream%20desk%2C%20linked%20by%20flowing%20ochre%20arrows%20and%20small%20checkmark%20nodes%2C%20soft%20paper%20texture%2C%20warm%20ochre%20deep%20teal%20and%20cream%20palette%2C%20flat%20editorial%20style%2C%20no%20text%2C%20no%20letters%2C%20no%20words%2C%20balanced%20composition%2C%20wide%2016%3A9?width=1600&height=900&nologo=true&model=black-forest-labs/flux.1-schnell | 2026-12-22 |
+| assets/ai-checklist.jpg | ai-generated | 逐页检查清单（AI 生成概念示意） | Pollinations.ai / FLUX.1-schnell | FLUX.1-schnell 模型许可（Apache-2.0，商用前须复核）；Pollinations 服务条款已核验（2026-12-13） | https://image.pollinations.ai/prompt/Warm%20editorial%20still%20life%20of%20a%20clipboard%20with%20blank%20checklist%20paper%2C%20a%20pen%20and%20two%20sticky%20notes%20on%20a%20cream%20desk%2C%20deep%20teal%20and%20ochre%20accents%2C%20flat%20minimalist%20illustration%2C%20no%20text%2C%20no%20letters%2C%20no%20words%2C%20wide%2016%3A9?width=1024&height=576&nologo=true&model=black-forest-labs/flux.1-schnell | 2026-12-22 |
+| assets/ai-slide-stack.jpg | ai-generated | 可验证的演示工作流（AI 生成概念示意） | Pollinations.ai / FLUX.1-schnell | FLUX.1-schnell 模型许可（Apache-2.0，商用前须复核）；Pollinations 服务条款已核验（2026-12-13） | https://image.pollinations.ai/prompt/Minimal%20editorial%20illustration%20of%20a%20tidy%20stack%20of%20paper%20slides%20on%20a%20warm%20cream%20desk%2C%20linked%20by%20flowing%20ochre%20arrows%20and%20small%20checkmark%20nodes%2C%20soft%20paper%20texture%2C%20warm%20ochre%20deep%20teal%20and%20cream%20palette%2C%20flat%20editorial%20style%2C%20no%20text%2C%20no%20letters%2C%20no%20words%2C%20balanced%20composition%2C%20wide%2016%3A9?width=1600&height=900&nologo=true&model=black-forest-labs/flux.1-schnell | 2026-12-22 |
 | assets/brainstorming.jpg | web-search | Séance de Brainstorming pendant les Ateliers Lingua Libre en Côte d'Ivoire 27.jpg | Dadrik | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:S%C3%A9ance_de_Brainstorming_pendant_les_Ateliers_Lingua_Libre_en_C%C3%B4te_d%27Ivoire_27.jpg | 2026-12-22 |
 | assets/conference.jpg | web-search | Access to Arts Conference, Chandigarh.jpg | Wikilover90 | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Access_to_Arts_Conference,_Chandigarh.jpg | 2026-12-22 |
 | assets/slide-11-render.png | manual | 第 11 页成本示意图渲染预览 | PPT Skills · Showcase | MIT（本仓库项目输出） | 由当前 15 页 deckkit render + LibreOffice + pdftoppm 200dpi 生成的第 11 页真实渲染截图（2667x1500），未裁切或修改；用于 image_grid 手动截图与 image_annotate 展示标题、图表、页脚与示意标记。 | 2026-12-22 |

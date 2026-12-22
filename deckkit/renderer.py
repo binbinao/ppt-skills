@@ -1095,10 +1095,10 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             len(items),
             columns,
             footer_h,
-            has_captions=any(item["caption"] for item in items),
+            has_captions=any(item.caption for item in items),
         )
         for item_index, item in enumerate(items):
-            image_path = Path(item["path"])
+            image_path = Path(item.path)
             if not image_path.is_absolute():
                 image_path = workspace.root / image_path
             with Image.open(image_path) as image:
@@ -1113,23 +1113,23 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 pixel_w,
                 pixel_h,
                 fit="cover",
-                focus=item["focus"],
+                focus=item.focus,
             )
             _add_picture(
                 slide,
                 image_path,
                 placement,
-                alt=item["alt"] or item["caption"],
+                alt=item.alt or item.caption,
                 border=_rgb(colors["border"]),
             )
-            if item["caption"]:
+            if item.caption:
                 _add_text(
                     slide,
                     cell_left,
                     cell_top + layout.image_h + GRID_CAPTION_GAP,
                     layout.cell_w,
                     GRID_CAPTION_H,
-                    item["caption"],
+                    item.caption,
                     font_name=fonts["body"],
                     size=float(sizes["small"]),
                     color=muted,
@@ -1172,19 +1172,19 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         annotations = image_annotations(data)
         body_size = float(sizes["body"])
         badge_size = float(min(sizes["small"], 14))
-        texts = [item["text"] for item in annotations]
+        texts = [item.text for item in annotations]
         legend_h = annotate_legend_height(texts, layout.text_width, body_size, layout.item_gap)
         row_top = geometry.content_top + max((layout.available_h - legend_h) / 2, 0.0)
         for item in annotations:
-            row_h = annotate_item_height(item["text"], layout.text_width, body_size)
-            marker_x = placement.left + item["x"] * placement.width
-            marker_y = placement.top + item["y"] * placement.height
+            row_h = annotate_item_height(item.text, layout.text_width, body_size)
+            marker_x = placement.left + item.x * placement.width
+            marker_y = placement.top + item.y * placement.height
             _add_marker(
                 slide,
                 marker_x - layout.badge_d / 2,
                 marker_y - layout.badge_d / 2,
                 layout.badge_d,
-                item["label"],
+                item.label,
                 accent,
                 _rgb(colors["on_accent"]),
                 fonts["body"],
@@ -1195,7 +1195,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 layout.split.second_x,
                 row_top + (row_h - layout.badge_d) / 2,
                 layout.badge_d,
-                item["label"],
+                item.label,
                 accent,
                 _rgb(colors["on_accent"]),
                 fonts["body"],
@@ -1207,7 +1207,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 row_top,
                 layout.text_width,
                 row_h,
-                item["text"],
+                item.text,
                 font_name=fonts["body"],
                 size=body_size,
                 color=text_color,

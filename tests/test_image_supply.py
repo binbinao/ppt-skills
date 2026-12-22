@@ -714,6 +714,55 @@ class HostedGenerationTests(unittest.TestCase):
         with self.assertRaises(supply.UsageError):
             supply._openai_size_for_ratio("wide")
 
+    def test_openai_total_timeout_covers_url_download(self):
+        png = _png_bytes()
+        now = [100.0]
+        timeouts = []
+
+        def handler(request):
+            timeouts.append(request.timeout)
+            if request.method == "POST":
+                now[0] = 108.0
+                return _response(json_data={"data": [{"url": "https://cdn.example.com/generated.png"}]})
+            self.assertEqual(request.url, "https://cdn.example.com/generated.png")
+            return _response(body=png, url=request.url)
+
+        transport, client = _client(handler)
+        result = supply.generate_image(
+            "openai",
+            "a glass bottle",
+            timeout_sec=10.0,
+            env={"OPENAI_API_KEY": "sk-test"},
+            client=client,
+            clock=lambda: now[0],
+        )
+        self.assertEqual(result.data, png)
+        self.assertEqual(len(transport.requests), 2)
+        self.assertAlmostEqual(timeouts[0], 10.0)
+        self.assertAlmostEqual(timeouts[1], 2.0)
+
+        now = [100.0]
+        calls = []
+
+        def expired_handler(request):
+            calls.append(request.method)
+            now[0] = 111.0
+            return _response(json_data={"data": [{"url": "https://cdn.example.com/generated.png"}]})
+
+        transport, client = _client(expired_handler)
+        with self.assertRaises(supply.SupplyError) as ctx:
+            supply.generate_image(
+                "openai",
+                "a glass bottle",
+                timeout_sec=10.0,
+                env={"OPENAI_API_KEY": "sk-test"},
+                client=client,
+                clock=lambda: now[0],
+            )
+        self.assertEqual(ctx.exception.code, "timeout")
+        self.assertEqual(ctx.exception.exit_code, 1)
+        self.assertEqual(calls, ["POST"])
+
     def test_gemini_inline_data_generation(self):
         png = _png_bytes()
 

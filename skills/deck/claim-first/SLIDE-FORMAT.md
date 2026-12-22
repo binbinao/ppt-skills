@@ -92,7 +92,7 @@ notes: 数据为示例，说明每个阶段的问题数在下降。
 
 所有图片页的图片都写入 PPTX 图片的替代文本：显式 `alt` 优先，缺省回退 `caption`（`image_grid` 回退对应条目的 `caption`）；检查器在缺少显式 `alt` 时给出 `missing-alt` warning。`fit: contain` 保持宽高比并居中，`fit: cover` 填满容器并按 `focus` 决定裁剪重心；渲染器与检查器共用 `deckkit/layout.py` 的图片几何函数。
 
-图片来源以 `assets/CREDITS.md` 为唯一出处处；工作区已初始化该文件时，每张被引用的图片必须在其中登记，缺失条目报 `missing-credit` error，条目记录的 `sha256` 与文件不符报 `asset-hash-mismatch` error。旧工作区没有 `assets/CREDITS.md` 时降级为 `missing-credits` warning，不阻断检查。
+图片来源以 `assets/CREDITS.md` 为唯一出处处；工作区已初始化该文件时，每张被引用的图片必须在其中登记，缺失条目报 `missing-credit` error，条目记录的 `sha256` 与文件不符报 `asset-hash-mismatch` error。旧工作区没有 `assets/CREDITS.md` 时降级为 `missing-credits` warning，不阻断检查。`kind: ai-generated` 的 `limitations` 必填，且必须说明 AI 内容不得作为事实证据、可能含 artifacts 或错误细节；缺失或含义不足报 `missing-credit-field` error。
 
 ### 双栏示例
 
@@ -322,7 +322,7 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 - `metrics` 指标数不在 2 到 4 报 `metric-count` error；缺少 `source` 报 `missing-source` warning；指标值超过 12 字符报 `metric-too-long` warning
 - `image_text` 缺少 `alt` 给出 `missing-alt` warning；`image_side` 非法或 `image_ratio` 超出 35 到 55 报解析错误
 - `image`、`image_text`、`image_full`、`image_grid`、`image_annotate` 缺少显式 `alt` 报 `missing-alt` warning；缺少 `caption` 报 `missing-caption` warning；`fit`、`focus`、`scrim`、`align`、`columns`、图片数量、标注数量与坐标非法报解析错误
-- 被引用图片不存在报 `missing-image` error；无法识别、损坏或格式不是 PNG/JPEG 报 `invalid-image` error；像素宽度低于显示宽度 2 倍（按 96 DPI 计算）报 `low-resolution-image` warning
+- 被引用图片不存在报 `missing-image` error；无法识别、损坏或格式不是 PNG/JPEG 报 `invalid-image` error；像素宽度低于实际渲染显示宽度 2 倍（按共享版式计算，96 DPI）报 `low-resolution-image` warning
 - `image_grid` 单元格行高或图片区高度不足报 `grid-overflow` error；图注估算超过单行图注区报 `text-overflow` error
 - `image_annotate` 标注图例估算总高度或单条标注估算超过 2 行报 `text-overflow` error
 - `assets/CREDITS.md` 存在时：清单 schema 或条目非法报 `invalid-credits` 等 error；被引用图片缺少条目报 `missing-credit` error；条目记录 `sha256` 与文件不符报 `asset-hash-mismatch` error；条目指向不存在的图片报 `credit-missing-asset` warning；清单不存在时对每张被引用图片报 `missing-credits` warning
@@ -341,10 +341,38 @@ deckkit init <dir>      # 复制模板工作区
 deckkit check [dir]     # 确定性检查，--json 输出机器可读结果
 deckkit build [dir]     # 检查通过后生成 dist/<name>.pptx
 deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png
+deckkit image ...       # 搜索、下载、生成或导入图片并登记 CREDITS
 ```
 
 退出码：`check` 有 error 时为 1；`build` 与 `render` 在检查失败时为 2；缺少 LibreOffice 或 poppler 时 `render` 返回 2。
 
 macOS 上 `deckkit render` 会为 LibreOffice 生成包含系统字体目录的临时 fontconfig 配置，避免 `Songti SC` 等系统中文字体被回退并丢失中文字形；已设置 `FONTCONFIG_FILE` 时保持原值。
+
+### `deckkit image` 命令契约
+
+`deckkit image` 负责把图片放入工作区 `assets/` 并登记 `assets/CREDITS.md`。网络边界：只有显式运行 `deckkit image search`、`fetch`、`generate` 时才可能访问网络；`deckkit image import` 只处理本地文件，拒绝 `http://` / `https://` 源，不发起网络请求；`deckkit check`、`build`、`render` 不会导入网络模块或访问网络。
+
+```bash
+deckkit image search <query> [--provider commons|openverse] [--limit 1..20] \
+  [--orientation landscape|portrait|square] [--min-width <px>] [--license-type commercial|all]
+deckkit image fetch --provider commons|openverse --id <provider-id> \
+  [--asset-id <id>] [--output assets/<file>] [--overwrite]
+deckkit image generate <prompt> [--provider inference|openai|gemini] [--model <model>] \
+  [--aspect-ratio W:H] [--asset-id <id>] [--output assets/<file>] [--overwrite]
+deckkit image import <local-file> --kind web-search|ai-generated|manual|reuse \
+  --title <text> --creator <text> --license <text> \
+  [--license-url <url>] [--source-url <url>] [--accessed YYYY-MM-DD] \
+  [--provider <name>] [--model <name>] [--prompt <text>] [--limitations <text>] \
+  [--notes <text>] [--asset-id <id>] [--output assets/<file>] \
+  [--max-width <px>] [--overwrite]
+```
+
+通用选项：`--workspace <dir>` 指定工作区（默认当前目录）；`--json` 输出机器可读结果，可放在子命令任意位置或 `image` 之后。`search` 默认 `--limit 10`（最大 20）、`--license-type commercial`（`all` 不过滤商业使用），不写入工作区。`fetch` 从 Commons 或 Openverse 按 provider ID 下载，拒绝不允许商业使用或衍生作品的许可；`generate` 调用 inference.sh、OpenAI 或 Gemini，未指定 `--model` 时使用 provider 默认模型，`--aspect-ratio` 为 `W:H` 正整数比例，未指定时使用 provider 默认尺寸。
+
+`fetch`、`generate` 与 `import` 的输出必须位于当前工作区 `assets/` 下，仅支持 `.png`、`.jpg`、`.jpeg`；未指定 `--output` 时按资源 ID 生成默认文件名，或使用 `--asset-id` 生成 `assets/<asset-id>.png`。`--max-width` 控制输出最长边上限（默认 2400，不放大原图）；输出统一应用 EXIF 方向、去除元数据并原子写入。`import` 不执行 `supply.license_allowed` 许可过滤，手工条目可显式登记 `User-provided`、`All rights reserved` 等许可；`--kind manual` 或 `reuse` 必须提供 `--source-url` 或 `--notes`；`--kind ai-generated` 必须提供 `--provider`、`--model`、`--prompt`、`--limitations`（须同时说明不得作为事实证据与可能含 artifacts/错误细节）与 `--license-url`；`--accessed` 缺省使用当天日期，非法日期报错。本地源文件已在 `assets/` 内且目标路径相同时只登记 CREDITS，不复制也不重编码；目标已存在且未指定 `--overwrite` 时报 `output-exists`。失败的 import 不会留下部分文件或错误 CREDITS 条目。
+
+凭据只从环境变量读取：Commons 无需密钥（可选 `DECK_IMAGE_USER_AGENT`）；Openverse 可选 `OPENVERSE_CLIENT_ID` 与 `OPENVERSE_CLIENT_SECRET`；inference.sh 需要 `INFERENCE_API_KEY` 与 PATH 中的 `belt`、`infsh` 或 `inferencesh`；OpenAI Images 需要 `OPENAI_API_KEY`；Gemini Images 需要 `GOOGLE_API_KEY` 或 `GEMINI_API_KEY`。联网 URL 只允许有效公开 HTTPS 地址，拒绝 localhost、内网、回环、链路本地、保留地址及解析到非公开地址的域名；重定向最多 5 次并重新校验目标与剥离跨域敏感请求头；下载超过上限、超时或 HTTP 错误都会失败。`deck.yaml` 的 `images.timeout_sec`（默认 300 秒）是生成总超时，包含 OpenAI URL 响应的图片下载。
+
+退出码：`0` 成功；`1` 运行时失败（网络或 provider 错误、下载失败、图片损坏、输出已存在、CREDITS 文件无效、生成超时）；`2` 命令行或配置错误（参数非法、缺少环境变量凭据、`import` 传入 URL、本地源文件不存在、缺少必填字段或 `limitations` 不合规）。`--json` 失败时输出 `{"ok": false, "error": {"code": "...", "message": "..."}}`，非 JSON 模式写到 stderr。
 
 新增 slide 类型或检查规则需要修改 `deckkit/` 下的代码和测试，不能只改文档。
