@@ -19,4 +19,9 @@
 | **视觉方向** | 一份 deck 的 deck 级视觉风格与规则，记录在 `DESIGN.md`，需要时通过 `theme.yaml` 的 theme token 表达。 |
 | **逐页视觉设计** | 每一页基于视觉方向与 claim 推导出的版式、视觉层级、字号层级、强调色、视觉载体与留白决策，写入 spec 的 Slide Plan 设计列。 |
 | **视觉载体** | 承载 claim 的非纯文字形式，例如图表、图片、表格、数字、图示、对比。 |
+| **credit manifest (`assets/CREDITS.md`)** | 工作区图片素材的唯一登记清单，记录来源、作者、许可、访问日期、类型与哈希，用于检查与交付追溯。 |
+| **asset kind** | `assets/CREDITS.md` 中的素材来源类型：`web-search` 为搜索下载的公开图片，`ai-generated` 为 AI 生成图片，`manual` 为手工提供或登记的本地素材，`reuse` 为复用工作区已有素材。 |
+| **`image_full`** | 整页铺满图片的 slide 类型，支持 `fit`、`focus`、`scrim`、`caption` 与 `alt`，适合强视觉锚点。 |
+| **`image_grid`** | 网格排列多张图片的 slide 类型，每格有 `src`、`caption`、`alt` 等字段，支持列数与图片区布局检查。 |
+| **`image_annotate`** | 在底图上叠加编号标注与图例的 slide 类型，标注坐标为归一化百分比，检查标注数量、越界与文字溢出。 |
 | **stateful workspace** | 保存 `BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、spec 与 tickets 的 deck 工作区。 |

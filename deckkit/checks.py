@@ -6,15 +6,28 @@ import math
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
+from .credits import CREDITS_REL, CreditsError, load_credits, validate_manifest
+from .images import SUPPORTED_FORMATS, ImageError, inspect_image, sha256_file
 from .layout import (
     CARD_HEADING_GAP,
+    FULL_CLAIM_H,
+    FULL_TITLE_H,
+    GRID_CAPTION_H,
+    GRID_CAPTION_GAP,
+    IMAGE_HEADER_CLAIM_H,
+    IMAGE_HEADER_TITLE_H,
     IMAGE_TEXT_IMAGE_H,
     PROCESS_DOT_D,
     PROCESS_DOT_GAP,
     PROCESS_HEADING_GAP,
+    VISUAL_FOOTER_GAP,
+    VISUAL_FOOTER_H,
     Geometry,
+    annotate_item_height,
+    annotate_layout,
+    annotate_legend_height,
     card_grid_layout,
     char_units,
     estimate_bullets_height,
@@ -23,8 +36,12 @@ from .layout import (
     estimate_table_layout,
     fit_metric_value_font,
     geometry_from_theme,
+    image_grid_layout,
+    image_placement,
+    image_text_placement,
     metrics_layout,
     process_layout,
+    single_image_layout,
     split_layout,
     visual_footer_height,
     visual_footer_text,
@@ -36,6 +53,10 @@ from .model import (
     SlideError,
     Workspace,
     card_columns,
+    image_annotations,
+    image_fit_focus,
+    image_grid_columns,
+    image_grid_items,
     image_text_settings,
     is_bullet_body,
     iter_slide_files,
@@ -57,7 +78,165 @@ HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 LOW_DENSITY_TYPES = {"section", "statement", "quote", "big_number"}
 LOW_DENSITY_EXCLUDED_TYPES = {"title", "closing"}
 TEXT_PAGE_TYPES = {"bullets", "two_column"}
-HARD_VISUAL_TYPES = {"chart", "table", "image", "image_text", "cards", "process", "metrics"}
+HARD_VISUAL_TYPES = {
+    "chart",
+    "table",
+    "image",
+    "image_text",
+    "image_full",
+    "image_grid",
+    "image_annotate",
+    "cards",
+    "process",
+    "metrics",
+}
+
+
+def _check_credits(workspace: Workspace, issues: list[Issue]) -> dict[str, dict[str, Any]] | None:
+    """检查 CREDITS manifest；文件不存在时返回 None，调用方按 legacy 警告。"""
+    path = Path(workspace.root) / CREDITS_REL
+    if not path.exists():
+        return None
+    try:
+        manifest = load_credits(workspace.root)
+    except CreditsError as exc:
+        issues.append(Issue("error", exc.code, str(exc), CREDITS_REL))
+        return {}
+    entries: dict[str, dict[str, Any]] = {}
+    for entry in manifest.get("assets", []):
+        asset = entry.get("asset")
+        if isinstance(asset, str) and asset not in entries:
+            entries[asset] = entry
+    for credit_issue in validate_manifest(manifest):
+        issues.append(
+            Issue(
+                "error",
+                credit_issue.code,
+                credit_issue.message,
+                credit_issue.asset or CREDITS_REL,
+            )
+        )
+    for asset in entries:
+        resolved = Path(workspace.root) / asset
+        if not resolved.exists():
+            issues.append(
+                Issue(
+                    "warning",
+                    "credit-missing-asset",
+                    f"CREDITS 记录的图片不存在：{asset}",
+                    CREDITS_REL,
+                )
+            )
+    return entries
+
+
+def _asset_key(raw: str, workspace: Workspace) -> str:
+    candidate = Path(raw)
+    if candidate.is_absolute():
+        try:
+            candidate = candidate.relative_to(Path(workspace.root))
+        except ValueError:
+            return raw
+    text = candidate.as_posix()
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def _check_image_reference(
+    raw: Any,
+    slide: Slide,
+    workspace: Workspace,
+    issues: list[Issue],
+    credits: dict[str, dict[str, Any]] | None,
+    displayed_width: Callable[[int, int], float],
+):
+    raw_text = str(raw)
+    rel = slide.rel_path
+    image_path = Path(raw_text)
+    resolved = image_path if image_path.is_absolute() else workspace.root / image_path
+    if not resolved.exists():
+        issues.append(Issue("error", "missing-image", f"图片不存在：{raw_text}", rel))
+        return None
+    try:
+        info = inspect_image(resolved)
+        if info.format not in SUPPORTED_FORMATS:
+            raise ImageError(f"不支持的图片格式：{info.format}")
+    except ImageError as exc:
+        issues.append(
+            Issue("error", "invalid-image", f"图片无法识别或格式不受支持：{raw_text}（{exc}）", rel)
+        )
+        return None
+    asset = _asset_key(raw_text, workspace)
+    if credits is None:
+        issues.append(
+            Issue(
+                "warning",
+                "missing-credits",
+                f"缺少 assets/CREDITS.md，无法核对图片出处：{raw_text}",
+                rel,
+            )
+        )
+    else:
+        entry = credits.get(asset)
+        if entry is None:
+            issues.append(
+                Issue("error", "missing-credit", f"CREDITS 缺少图片条目：{raw_text}", rel)
+            )
+        else:
+            expected = entry.get("sha256")
+            if isinstance(expected, str) and expected.strip():
+                actual = sha256_file(resolved)
+                if actual.lower() != expected.strip().lower():
+                    issues.append(
+                        Issue(
+                            "error",
+                            "asset-hash-mismatch",
+                            f"图片 {raw_text} 的 sha256 与 CREDITS 不一致",
+                            rel,
+                        )
+                    )
+    pixel_w = info.width
+    pixel_h = info.height
+    if info.exif_orientation in {5, 6, 7, 8}:
+        pixel_w, pixel_h = info.height, info.width
+    displayed_w = displayed_width(pixel_w, pixel_h)
+    required = displayed_w * 96 * 2
+    if pixel_w + 1e-6 < required:
+        issues.append(
+            Issue(
+                "warning",
+                "low-resolution-image",
+                f"图片 {raw_text} 宽 {pixel_w}px，低于 2x 显示所需 {required:.0f}px",
+                rel,
+            )
+        )
+    return info
+
+
+def _image_alt_caption(slide: Slide) -> tuple[str, str]:
+    alt = str(slide.value("alt", "") or "").strip()
+    caption = str(slide.value("caption", "") or "")
+    return alt, caption
+
+
+def _image_footer(slide: Slide) -> str:
+    caption = str(slide.value("caption", "") or "")
+    return visual_footer_text(caption, str(slide.value("source", "") or ""))
+
+
+def _check_image_alt_caption(
+    slide: Slide,
+    kind: str,
+    issues: list[Issue],
+    rel: str | None,
+) -> tuple[str, str]:
+    alt, caption = _image_alt_caption(slide)
+    if not alt:
+        issues.append(Issue("warning", "missing-alt", f"{kind} 建议提供 alt 替代文本", rel))
+    if not caption.strip():
+        issues.append(Issue("warning", "missing-caption", f"{kind} 建议提供 caption 图片说明", rel))
+    return alt, caption
 
 
 @dataclass
@@ -112,7 +291,17 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
     theme = workspace.theme
     colors = theme.get("colors", {})
     parsed: dict[str, tuple[int, int, int]] = {}
-    color_keys = ("background", "surface", "text", "muted", "accent", "on_accent", "border")
+    color_keys = (
+        "background",
+        "surface",
+        "text",
+        "muted",
+        "accent",
+        "on_accent",
+        "scrim",
+        "on_scrim",
+        "border",
+    )
     for key in color_keys:
         value = colors.get(key)
         rgb = _parse_hex(value)
@@ -127,6 +316,7 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
             ("muted", "background", 4.5),
             ("on_accent", "accent", 4.5),
             ("accent", "background", 3.0),
+            ("on_scrim", "scrim", 4.5),
         ]
         for fg_key, bg_key, minimum in pairs:
             ratio = contrast_ratio(parsed[fg_key], parsed[bg_key])
@@ -184,7 +374,13 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
             )
 
 
-def _check_slide(slide: Slide, workspace: Workspace, geometry: Geometry, issues: list[Issue]) -> None:
+def _check_slide(
+    slide: Slide,
+    workspace: Workspace,
+    geometry: Geometry,
+    issues: list[Issue],
+    credits: dict[str, dict[str, Any]] | None = None,
+) -> None:
     rel = slide.rel_path
     theme = workspace.theme
     sizes = theme.get("sizes", {})
@@ -346,33 +542,186 @@ def _check_slide(slide: Slide, workspace: Workspace, geometry: Geometry, issues:
     if slide.type == "image":
         if slide.title:
             check_title(slide.title, geometry.content_w, title_size, geometry.title_h)
-        image_path = Path(str(slide.value("image")))
-        resolved = image_path if image_path.is_absolute() else workspace.root / image_path
-        if not resolved.exists():
-            issues.append(Issue("error", "missing-image", f"图片不存在：{slide.value('image')}", rel))
-        caption = str(slide.value("caption", "") or "")
-        check_text("图片说明", caption, geometry.content_w, small_size, 0.42, line_factor=1.15)
+        footer = _image_footer(slide)
+        footer_h = visual_footer_height(footer)
+        fit, focus = image_fit_focus(slide)
+
+        def image_width(pixel_w: int, pixel_h: int) -> float:
+            placement, _ = single_image_layout(
+                geometry,
+                pixel_w,
+                pixel_h,
+                has_header=bool(slide.title),
+                footer_h=footer_h,
+                fit=fit,
+                focus=focus,
+            )
+            return placement.width
+
+        _check_image_reference(
+            slide.value("image"), slide, workspace, issues, credits, image_width
+        )
+        _check_image_alt_caption(slide, "image", issues, rel)
+        check_text("图片说明", footer, geometry.content_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
+        return
+
+    if slide.type == "image_full":
+        if slide.title:
+            check_title(slide.title, geometry.content_w, title_size, FULL_TITLE_H, line_factor=1.05)
+        check_text("claim", slide.claim, geometry.content_w, statement_size, FULL_CLAIM_H, line_factor=1.2)
+
+        def full_width(pixel_w: int, pixel_h: int) -> float:
+            return image_placement(
+                0.0,
+                0.0,
+                geometry.slide_w,
+                geometry.slide_h,
+                pixel_w,
+                pixel_h,
+                fit="cover",
+            ).width
+
+        _check_image_reference(
+            slide.value("image"), slide, workspace, issues, credits, full_width
+        )
+        _check_image_alt_caption(slide, "image_full", issues, rel)
+        footer = _image_footer(slide)
+        check_text("图片说明", footer, geometry.content_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
+        return
+
+    if slide.type == "image_grid":
+        check_title(slide.title, geometry.content_w, title_size, IMAGE_HEADER_TITLE_H, line_factor=1.0)
+        check_text("claim", slide.claim, geometry.content_w, subtitle_size, IMAGE_HEADER_CLAIM_H, line_factor=1.15)
+        items = image_grid_items(slide)
+        columns = image_grid_columns(slide, items)
+        footer = visual_footer_text("", str(slide.value("source", "") or ""))
+        footer_h = visual_footer_height(footer)
+        layout = image_grid_layout(
+            geometry,
+            len(items),
+            columns,
+            footer_h,
+            has_captions=any(item.caption for item in items),
+        )
+        if layout.row_h < 0.6 or layout.image_h < 0.4:
+            issues.append(
+                Issue(
+                    "error",
+                    "grid-overflow",
+                    f"image_grid 单元格高度不足（行高 {layout.row_h:.2f}in，图片区 {layout.image_h:.2f}in）",
+                    rel,
+                )
+            )
+        if not any(item.caption for item in items):
+            issues.append(Issue("warning", "missing-caption", "image_grid 建议为图片提供 caption", rel))
+
+        def grid_width(pixel_w: int, pixel_h: int) -> float:
+            return image_placement(
+                0.0,
+                0.0,
+                layout.cell_w,
+                layout.image_h,
+                pixel_w,
+                pixel_h,
+                fit="cover",
+            ).width
+
+        for index, item in enumerate(items, start=1):
+            _check_image_reference(
+                item.path, slide, workspace, issues, credits, grid_width
+            )
+            if not item.alt:
+                issues.append(
+                    Issue("warning", "missing-alt", f"image_grid 第 {index} 张图片建议提供 alt 替代文本", rel)
+                )
+            if item.caption:
+                check_text(
+                    f"第 {index} 张图片说明",
+                    item.caption,
+                    layout.cell_w,
+                    small_size,
+                    GRID_CAPTION_H,
+                    line_factor=1.15,
+                )
+        check_text("视觉来源", footer, geometry.content_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
+        return
+
+    if slide.type == "image_annotate":
+        check_title(slide.title, geometry.content_w, title_size, IMAGE_HEADER_TITLE_H, line_factor=1.0)
+        check_text("claim", slide.claim, geometry.content_w, subtitle_size, IMAGE_HEADER_CLAIM_H, line_factor=1.15)
+        footer = _image_footer(slide)
+        footer_h = visual_footer_height(footer)
+        layout = annotate_layout(geometry, footer_h)
+        fit, focus = image_fit_focus(slide)
+
+        def annotate_width(pixel_w: int, pixel_h: int) -> float:
+            return image_placement(
+                0.0,
+                0.0,
+                layout.split.first_w,
+                layout.available_h,
+                pixel_w,
+                pixel_h,
+                fit=fit,
+                focus=focus,
+            ).width
+
+        _check_image_reference(
+            slide.value("image"), slide, workspace, issues, credits, annotate_width
+        )
+        _check_image_alt_caption(slide, "image_annotate", issues, rel)
+        annotations = image_annotations(slide)
+        texts = [item.text for item in annotations]
+        legend_h = annotate_legend_height(texts, layout.text_width, body_size, layout.item_gap)
+        too_long = any(estimate_lines(text, layout.text_width, body_size) > 2 for text in texts)
+        if too_long or legend_h > layout.available_h + 0.05:
+            issues.append(
+                Issue(
+                    "error",
+                    "text-overflow",
+                    f"image_annotate 标注图例估算高度 {legend_h:.2f}in，超过可用区 {layout.available_h:.2f}in",
+                    rel,
+                )
+            )
+        check_text("视觉说明", footer, geometry.content_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
         return
 
     check_title(slide.title, geometry.content_w, title_size, geometry.title_h)
 
     if slide.type == "image_text":
-        image_path = Path(str(slide.value("image")))
-        resolved = image_path if image_path.is_absolute() else workspace.root / image_path
-        if not resolved.exists():
-            issues.append(Issue("error", "missing-image", f"图片不存在：{slide.value('image')}", rel))
         side, ratio = image_text_settings(slide)
         left_ratio = ratio if side == "left" else 100 - ratio
         split = split_layout(geometry, left_ratio)
         if side == "left":
-            image_w, text_w = split.first_w, split.second_w
+            image_x, image_w = split.first_x, split.first_w
+            text_w = split.second_w
         else:
-            image_w, text_w = split.second_w, split.first_w
-        alt = str(slide.value("alt", "") or "").strip()
-        if not alt:
-            issues.append(Issue("warning", "missing-alt", "image_text 建议提供 alt 替代文本", rel))
-        caption = str(slide.value("caption", "") or "")
-        check_text("图片说明", caption, image_w, small_size, 0.42, line_factor=1.15)
+            image_x, image_w = split.second_x, split.second_w
+            text_w = split.first_w
+        footer = _image_footer(slide)
+        caption_h = VISUAL_FOOTER_H if footer else 0.0
+        caption_gap = VISUAL_FOOTER_GAP if footer else 0.0
+        fit, focus = image_fit_focus(slide)
+
+        def image_text_width(pixel_w: int, pixel_h: int) -> float:
+            placement, _ = image_text_placement(
+                geometry,
+                image_x,
+                image_w,
+                pixel_w,
+                pixel_h,
+                caption_h=caption_h,
+                caption_gap=caption_gap,
+                fit=fit,
+                focus=focus,
+            )
+            return placement.width
+
+        _check_image_reference(
+            slide.value("image"), slide, workspace, issues, credits, image_text_width
+        )
+        _check_image_alt_caption(slide, "image_text", issues, rel)
+        check_text("图片说明", footer, image_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
         items = parse_bullets(slide.body)
         cap = 4 if config.max_bullets is None else min(4, config.max_bullets)
         if len(items) > cap:
@@ -726,8 +1075,9 @@ def check_workspace(workspace: Workspace) -> list[Issue]:
             )
         )
 
+    credits = _check_credits(workspace, issues)
     for slide in slides:
-        _check_slide(slide, workspace, geometry, issues)
+        _check_slide(slide, workspace, geometry, issues, credits)
     _check_rhythm(workspace, slides, issues)
     return issues
 
