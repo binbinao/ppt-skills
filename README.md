@@ -4,7 +4,7 @@
 
 核心差别在于 **tight feedback loop**：每个页面都用 [`claim-first`](./skills/deck/claim-first/SKILL.md) 驱动，先写 claim 与验收标准，再运行 `deckkit check`、`deckkit render` 并用渲染图目检。机械性错误变成确定性检查，判断性问题交给 [`deck-review`](./skills/deck/deck-review/SKILL.md) 的双轴评审。
 
-![12 页 Showcase Deck 预览](./examples/showcase-deck/final/preview-contact-sheet.png)
+![15 页 Showcase Deck 预览](./examples/showcase-deck/final/preview-contact-sheet.png)
 
 上图来自仓库内的完整示例 [`examples/showcase-deck`](./examples/showcase-deck)。可直接打开 [`showcase-deck.pptx`](./examples/showcase-deck/final/showcase-deck.pptx) 或 [`showcase-deck.pdf`](./examples/showcase-deck/final/showcase-deck.pdf)。
 
@@ -91,7 +91,7 @@ deckkit check
 deckkit render
 ```
 
-生成结果位于 `examples/showcase-deck/dist/`；已提交的成品副本位于 `examples/showcase-deck/final/`，包含 `.pptx`、`.pdf` 与预览拼图。
+生成结果位于 `examples/showcase-deck/dist/`；已提交的成品副本位于 `examples/showcase-deck/final/`，包含 `.pptx`、`.pdf` 与预览拼图。该示例同时演示 `image`、`image_full`、`image_grid` 与 `image_annotate` 的 `alt`、`caption`、`source` 与 `assets/CREDITS.md` 登记流程。
 
 设计阶段示例位于 [`examples/design-stage-deck`](./examples/design-stage-deck)，展示已填写的 spec 设计列、带 `**Design:**` 的 ticket 以及 `image_text`、`cards`、`process`、`metrics`、`two_column` 页面：
 
