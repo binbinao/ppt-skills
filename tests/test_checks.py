@@ -12,6 +12,12 @@ class ChecksTests(WorkspaceCase):
     def setUp(self) -> None:
         super().setUp()
         strip_visual_theme(self.root)
+        self._set_checks(
+            "  max_low_density_ratio: 0.15\n"
+            "  max_consecutive_text_pages: 2\n"
+            "  min_visual_page_ratio: 0.4\n"
+            "  min_bullet_chars: 12\n"
+        )
 
     def _issues(self):
         return check_workspace(load_workspace(self.root))

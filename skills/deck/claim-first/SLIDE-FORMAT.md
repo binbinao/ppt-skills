@@ -302,10 +302,10 @@ visual:
         mode: none
   composition_roles:
     editorial:
-      image_side: left
-      split_bias: focal
+      focal_side: left
+      split_bias: balanced
       density: standard
-      weight: balanced
+      weight: standard
       surface: plain
       flow: horizontal
   rhythm_roles:
@@ -344,7 +344,7 @@ visual:
 
 | 轴 | 取值 | 作用 |
 | --- | --- | --- |
-| `image_side` | `left` 或 `right` | `image_text` 的图片侧；其他版式可作为一般性构图偏好 |
+| `focal_side` | `left`、`right` 或 `center` | `image_text` 的图片侧（禁止 `center`）；`two_column` 的较宽侧（`center` 表示 `50:50`）；其他版式可作为一般性构图偏好 |
 | `split_bias` | `focal`、`balanced` 或 `supporting` | 决定图文或双栏的宽度偏置 |
 | `density` | `compact`、`standard` 或 `spacious` | 按 `0.75`、`1`、`1.25` 缩放 `layout.gap`、`card_gap` 与 `card_padding` |
 | `weight` | `quiet`、`standard` 或 `dominant` | 单页视觉重量 |
@@ -474,9 +474,9 @@ v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报�
 | `checks.max_consecutive_text_pages` | `2` | 连续纯文字内容页（`bullets`、`two_column`）上限，超过报 `consecutive-text-pages` warning |
 | `checks.min_visual_page_ratio` | `0.4` | 内容页（除 `title`、`section`、`closing`）不少于 4 页时，硬视觉载体页（`chart`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`）占比下限，低于报 `visual-page-ratio` warning |
 | `checks.min_bullet_chars` | `12` | `bullets` 与 `two_column` 单个要点宽度估算下限，短于报 `short-bullet` warning |
-| `checks.min_content_fill_ratio` | `0.5`（visual v1 新主题）；旧格式主题默认关闭 | `metrics`、`two_column`、`process` 估算内容填充率低于阈值时报 `underfilled-layout` warning；显式 `false` 或 `null` 关闭 |
+| `checks.min_content_fill_ratio` | `0.5`（visual v1 新主题）；旧格式主题默认关闭 | `metrics`、`two_column`、`process` 估算内容填充率低于阈值时报 `underfilled-layout` warning；`rhythm_role.beat: quiet` 或 `composition_role.weight: quiet` 的页面豁免；显式 `false` 或 `null` 关闭 |
 
-`checks` 下的字段缺省使用默认值；没有 `layout` 区块的旧格式主题默认不启用五项节奏与密度检查（`max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`、`min_content_fill_ratio`），显式配置时按配置生效。显式写 `false` 或 `null` 关闭该项，写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。`min_font_pt` 写在顶层或 `checks` 下均可。
+`checks` 下的字段缺省使用默认值；没有顶层 `visual` 的旧格式主题默认不启用五项节奏与密度检查（`max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`、`min_content_fill_ratio`），显式配置时按配置生效；只有 `layout` 区块不算 visual v1。显式写 `false` 或 `null` 关闭该项，写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。`min_font_pt` 写在顶层或 `checks` 下均可。
 
 ### `theme.yaml`
 

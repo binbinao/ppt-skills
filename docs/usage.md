@@ -187,10 +187,10 @@ visual:
         mode: none
   composition_roles:
     editorial:
-      image_side: left
-      split_bias: focal
+      focal_side: left
+      split_bias: balanced
       density: standard
-      weight: balanced
+      weight: standard
       surface: plain
       flow: horizontal
   rhythm_roles:
@@ -318,7 +318,7 @@ checks:
 | `max_consecutive_text_pages` | `2` | 连续纯文字内容页（`bullets`、`two_column`）上限，超过报 `consecutive-text-pages` warning |
 | `min_visual_page_ratio` | `0.4` | 内容页不少于 4 页时，硬视觉载体页（`chart`、`table`、`image`、`image_text`、`cards`、`process`、`metrics`）占比下限，低于报 `visual-page-ratio` warning |
 | `min_bullet_chars` | `12` | `bullets` 与 `two_column` 单个要点宽度估算下限，短于报 `short-bullet` warning |
-| `min_content_fill_ratio` | `0.5`（visual v1 新主题）；旧格式主题默认关闭 | `metrics`、`two_column`、`process` 估算内容填充率低于阈值时报 `underfilled-layout` warning；显式 `false` 或 `null` 关闭 |
+| `min_content_fill_ratio` | `0.5`（visual v1 新主题）；旧格式主题默认关闭 | `metrics`、`two_column`、`process` 估算内容填充率低于阈值时报 `underfilled-layout` warning；`rhythm_role.beat: quiet` 或 `composition_role.weight: quiet` 的页面豁免；显式 `false` 或 `null` 关闭 |
 
 字段缺省时使用默认值；显式写 `false` 或 `null` 关闭该项；写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。例如 10 分钟档 deck 可以设置 `max_bullets: 5` 来把 `DESIGN.md` 中的密度要求交给确定性检查。warning 不阻断 `deckkit check` 通过，error 会阻断。
 
@@ -381,7 +381,7 @@ deckkit render             # 生成 PDF 与 dist/png/slide-*.png；macOS 自动�
 ## 9. 兼容性与验证
 
 - 新增的 `sizes.table`、`caption`、`source`、`alt`、`unit`、`x_label`、`y_label`、`number_format` 全部可选；旧工作区无需迁移。
-- 节奏与密度检查字段 `max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`、`min_content_fill_ratio` 在包含 `layout` 区块的新主题中缺省启用；没有 `layout` 的旧格式主题保持旧检查行为，默认不启用这五项检查，避免旧 deck 升级后被新规则阻断；显式配置 `checks` 时按配置生效。新工作区模板已包含 `layout`，无需迁移。
+- 节奏与密度检查字段 `max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`、`min_content_fill_ratio` 在包含顶层 `visual` 的 visual v1 主题中缺省启用；没有 `visual` 的旧格式主题（即使包含 `layout` 区块）保持旧检查行为，默认不启用这五项检查，避免旧 deck 升级后被新规则阻断；显式配置 `checks` 时按配置生效。新工作区模板已包含 `visual`，无需迁移。
 - 未设置 `sizes.table` 的旧主题继续使用 `sizes.column`。
 - visual v1 通过 `theme.yaml` 顶层 `visual` 启用，旧主题无需改动；迁移时在 `theme.yaml` 增加角色与 `rhythm_rules`，在 `assets/manifest.yaml` 登记图片，并删掉 slide 上的 legacy 视觉字段，或者暂时保持 legacy 并处理 `legacy-visual` warning。
 - `examples/showcase-deck` 作为向后兼容主题回归样本，同时演示 `image`、`image_full`、`image_grid`、`image_annotate` 与 `assets/CREDITS.md` 的图片素材流程；`examples/design-stage-deck` 展示设计阶段 spec 字段、ticket 契约与新增视觉载体的完整示例；模板工作区默认启用 visual v1。
