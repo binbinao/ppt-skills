@@ -841,6 +841,7 @@ def _check_slide(
     config = workspace.config
     v1 = is_visual_v1(theme)
     composition = get_composition_role(theme, slide.value("composition_role")) if v1 else None
+    rhythm = get_rhythm_role(theme, slide.value("rhythm_role")) if v1 else None
     image_role = get_image_role(theme, slide.value("image_role")) if v1 else None
     if v1:
         geometry = slide_geometry(geometry, slide.type, composition, sizes)
@@ -891,6 +892,8 @@ def _check_slide(
     def warn_underfilled(fill: float) -> None:
         threshold = config.min_content_fill_ratio
         if threshold is None or fill >= threshold:
+            return
+        if v1 and ((rhythm or {}).get("beat") == "quiet" or (composition or {}).get("weight") == "quiet"):
             return
         issues.append(
             Issue(
@@ -1577,10 +1580,13 @@ def _check_slide(
             max_line_fill = max(max_line_fill, min(line_fill, 1.0))
             valid_steps += 1
         if valid_steps:
-            vertical_fill = (
-                min(max_needed / layout.available_h, 1.0) if layout.available_h > 0 else 0.0
-            )
-            warn_underfilled(min(vertical_fill, max_line_fill))
+            if direction == "vertical":
+                vertical_fill = (
+                    min(max_needed / layout.available_h, 1.0) if layout.available_h > 0 else 0.0
+                )
+                warn_underfilled(min(vertical_fill, max_line_fill))
+            else:
+                warn_underfilled(max_line_fill)
         return
 
     if slide.type == "metrics":

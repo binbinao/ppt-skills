@@ -290,6 +290,23 @@ def asset_key(raw: str, workspace_root: str | Path) -> str:
     return text
 
 
+def _valid_role_entry(
+    name: Any,
+    role: Any,
+    where: str,
+    label: str,
+    code: str,
+    err: Any,
+) -> bool:
+    if not isinstance(name, str) or not name.strip():
+        err(f"{label} 名称必须是非空字符串", code)
+        return False
+    if not isinstance(role, dict):
+        err(f"{where} 必须是 mapping", code)
+        return False
+    return True
+
+
 def validate_visual_theme(theme: dict[str, Any]) -> list[VisualProblem]:
     problems: list[VisualProblem] = []
     if not is_visual_v1(theme):
@@ -316,11 +333,7 @@ def validate_visual_theme(theme: dict[str, Any]) -> list[VisualProblem]:
         image_roles = {}
     for name, role in image_roles.items():
         where = f"visual.image_roles.{name}"
-        if not isinstance(name, str) or not name.strip():
-            err("image_role 名称必须是非空字符串", "invalid-image-role")
-            continue
-        if not isinstance(role, dict):
-            err(f"{where} 必须是 mapping", "invalid-image-role")
+        if not _valid_role_entry(name, role, where, "image_role", "invalid-image-role", err):
             continue
         for key in role:
             if key not in IMAGE_ROLE_FIELDS:
@@ -390,11 +403,9 @@ def validate_visual_theme(theme: dict[str, Any]) -> list[VisualProblem]:
     }
     for name, role in composition_roles.items():
         where = f"visual.composition_roles.{name}"
-        if not isinstance(name, str) or not name.strip():
-            err("composition_role 名称必须是非空字符串", "invalid-composition-role")
-            continue
-        if not isinstance(role, dict):
-            err(f"{where} 必须是 mapping", "invalid-composition-role")
+        if not _valid_role_entry(
+            name, role, where, "composition_role", "invalid-composition-role", err
+        ):
             continue
         for key in role:
             if key not in COMPOSITION_ROLE_FIELDS:
@@ -413,11 +424,7 @@ def validate_visual_theme(theme: dict[str, Any]) -> list[VisualProblem]:
         rhythm_roles = {}
     for name, role in rhythm_roles.items():
         where = f"visual.rhythm_roles.{name}"
-        if not isinstance(name, str) or not name.strip():
-            err("rhythm_role 名称必须是非空字符串", "invalid-rhythm-role")
-            continue
-        if not isinstance(role, dict):
-            err(f"{where} 必须是 mapping", "invalid-rhythm-role")
+        if not _valid_role_entry(name, role, where, "rhythm_role", "invalid-rhythm-role", err):
             continue
         for key in role:
             if key not in RHYTHM_ROLE_FIELDS:

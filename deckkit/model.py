@@ -300,7 +300,7 @@ def load_workspace(root: str | Path = ".") -> Workspace:
         raise DeckError("deck.yaml 的 images 必须是 mapping")
     images = _parse_image_config(images_raw)
 
-    legacy_theme = "layout" not in theme_raw
+    legacy_theme = not is_visual_v1(theme_raw)
     config = DeckConfig(
         name=str(raw.get("name", "deck")),
         title=str(raw.get("title", "")),

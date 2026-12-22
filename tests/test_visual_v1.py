@@ -500,6 +500,25 @@ class VisualContentTests(VisualV1Case):
             self.assertNotIn(code, codes)
 
 
+class VisualDocExampleTests(unittest.TestCase):
+    def test_documented_visual_theme_examples_validate(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        for relative in (
+            "skills/deck/claim-first/SLIDE-FORMAT.md",
+            "docs/usage.md",
+        ):
+            text = (repo_root / relative).read_text(encoding="utf-8")
+            found = 0
+            for block in text.split("```yaml\n")[1:]:
+                if "```" not in block:
+                    continue
+                data = yaml.safe_load(block.split("```", 1)[0])
+                if isinstance(data, dict) and "visual" in data:
+                    found += 1
+                    self.assertEqual([], validate_visual_theme(data), relative)
+            self.assertGreater(found, 0, relative)
+
+
 class VisualRenderTests(VisualV1Case):
     def test_v1_layouts_render(self) -> None:
         image = self._image("pic.png")

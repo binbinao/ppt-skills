@@ -48,6 +48,7 @@ class DensityChecksTests(WorkspaceCase):
         slide_type: str,
         *,
         composition_role: str = "editorial",
+        rhythm_role: str = "steady",
         meta: str = "",
         body: str = "",
     ) -> None:
@@ -55,7 +56,7 @@ class DensityChecksTests(WorkspaceCase):
             "---\n"
             f"type: {slide_type}\n"
             f"composition_role: {composition_role}\n"
-            "rhythm_role: steady\n"
+            f"rhythm_role: {rhythm_role}\n"
             "title: 页面标题\n"
             "claim: 页面主张\n"
             "notes: 备注\n"
@@ -113,15 +114,40 @@ class DensityChecksTests(WorkspaceCase):
         )
         self.assertIn("underfilled-layout", self._codes())
 
-    def test_process_populated_passes(self) -> None:
-        heading = "流程步骤标题用于说明关键动作与负责角色的边界" * 3
-        note = "步骤说明内容覆盖证据细节与交付标准以及异常处理路径和验收条件" * 2
-        self._slide(
-            "process",
-            composition_role="evidence",
-            body=f"## {heading}\n{note}\n\n## {heading}\n{note}\n",
-        )
+    def test_process_populated_horizontal_passes(self) -> None:
+        steps = [
+            ("提交申请", "提交材料并确认负责人与截止时间"),
+            ("评审材料", "核对证据来源并标注边界条件与风险"),
+            ("确认方案", "对齐范围与交付标准并记录关键决定"),
+            ("开始交付", "按检查点推进并同步进度与遗留问题"),
+        ]
+        body = "\n\n".join(f"## {heading}\n{note}" for heading, note in steps)
+        self._slide("process", composition_role="editorial", body=body)
         self.assertNotIn("underfilled-layout", self._codes())
+        self.assertFalse(has_errors(self._issues()))
+
+    def test_process_populated_vertical_passes(self) -> None:
+        steps = [
+            ("提交申请", "提交材料并确认负责人与截止时间以及交付范围和验收标准"),
+            ("评审材料", "核对证据来源并标注边界条件与风险以及验收口径和复核人"),
+            ("确认方案", "对齐范围与交付标准并记录关键决定以及责任人和检查点"),
+            ("开始交付", "按检查点推进并同步进度与遗留问题以及复盘安排和结论"),
+        ]
+        body = "\n\n".join(f"## {heading}\n{note}" for heading, note in steps)
+        self._slide("process", composition_role="evidence", body=body)
+        self.assertNotIn("underfilled-layout", self._codes())
+        self.assertFalse(has_errors(self._issues()))
+
+    def test_process_sparse_vertical_triggers_underfilled_layout(self) -> None:
+        steps = [
+            ("提交申请", "提交材料"),
+            ("评审材料", "核对证据"),
+            ("确认方案", "对齐范围"),
+            ("开始交付", "推进进度"),
+        ]
+        body = "\n\n".join(f"## {heading}\n{note}" for heading, note in steps)
+        self._slide("process", composition_role="evidence", body=body)
+        self.assertIn("underfilled-layout", self._codes())
         self.assertFalse(has_errors(self._issues()))
 
     def test_underfilled_layout_can_be_disabled(self) -> None:
@@ -137,6 +163,15 @@ class DensityChecksTests(WorkspaceCase):
 
     def test_underfilled_layout_not_applied_to_quiet_types(self) -> None:
         self._slide("section", body="")
+        self.assertNotIn("underfilled-layout", self._codes())
+
+    def test_underfilled_layout_not_applied_to_quiet_rhythm_role(self) -> None:
+        self._slide(
+            "metrics",
+            rhythm_role="quiet",
+            meta="source: 内部数据\n",
+            body="- 42% | 指标一 | 说明\n- 18% | 指标二 | 说明\n",
+        )
         self.assertNotIn("underfilled-layout", self._codes())
 
     def test_invalid_min_content_fill_ratio_raises(self) -> None:
@@ -265,6 +300,22 @@ class DensityConfigTests(WorkspaceCase):
         )
         legacy = load_workspace(self.root)
         self.assertIsNone(legacy.config.min_content_fill_ratio)
+        theme_path.write_text(
+            "slide_size:\n  width: 13.333\n  height: 7.5\n"
+            "layout:\n  margin_x: 0.7\n"
+            "fonts:\n  heading: PingFang SC\n  body: PingFang SC\n",
+            encoding="utf-8",
+        )
+        layout_only = load_workspace(self.root)
+        self.assertIsNone(layout_only.config.min_content_fill_ratio)
+        config_path = self.root / "deck.yaml"
+        config_path.write_text(
+            config_path.read_text(encoding="utf-8").rstrip()
+            + "\nchecks:\n  min_content_fill_ratio: 0.7\n",
+            encoding="utf-8",
+        )
+        override = load_workspace(self.root)
+        self.assertEqual(0.7, override.config.min_content_fill_ratio)
 
 
 if __name__ == "__main__":

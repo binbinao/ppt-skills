@@ -24,4 +24,10 @@
 | **`image_full`** | 整页铺满图片的 slide 类型，支持 `fit`、`focus`、`scrim`、`caption` 与 `alt`，适合强视觉锚点。 |
 | **`image_grid`** | 网格排列多张图片的 slide 类型，每格有 `src`、`caption`、`alt` 等字段，支持列数与图片区布局检查。 |
 | **`image_annotate`** | 在底图上叠加编号标注与图例的 slide 类型，标注坐标为归一化百分比，检查标注数量、越界与文字溢出。 |
+| **visual v1 / 视觉控制面** | `theme.yaml` 顶层 `visual` 启用的严格视觉模式；`theme.yaml` 是唯一机器控制面，slide 只引用命名角色。 |
+| **`image_role`** | visual v1 图片版式引用的命名图片角色，定义 `fit`、`styles`、`frame` 与 `overlay`。 |
+| **`composition_role`** | visual v1 slide 引用的命名构图角色，六轴为 `weight`、`density`、`focal_side`、`split_bias`、`surface` 与 `flow`。 |
+| **`rhythm_role`** | visual v1 slide 引用的命名节奏角色，只含 `beat`（`quiet`、`steady`、`peak`）。 |
+| **quiet page** | 以 `rhythm_role.beat: quiet` 或低密度版式承担明确叙事职责的页面，豁免 `underfilled-layout` 检查，不用于凑页数。 |
+| **density / fill** | `density` 是构图角色对间距的缩放（`compact`、`standard`、`spacious`）；`fill` 是 `metrics`、`two_column`、`process` 估算内容占可用区域的比例，低于 `checks.min_content_fill_ratio` 报 `underfilled-layout` warning。 |
 | **stateful workspace** | 保存 `BRIEF.md`、`GLOSSARY.md`、`DESIGN.md`、spec 与 tickets 的 deck 工作区。 |
