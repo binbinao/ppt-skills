@@ -326,7 +326,7 @@ deckkit render             # 生成 PDF 与 dist/png/slide-*.png；macOS 自动�
 - 新增的 `sizes.table`、`caption`、`source`、`alt`、`unit`、`x_label`、`y_label`、`number_format` 全部可选；旧工作区无需迁移。
 - 节奏检查字段 `max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars` 在包含 `layout` 区块的新主题中缺省启用；没有 `layout` 的旧格式主题保持旧检查行为，默认不启用这四项节奏检查，避免旧 deck 升级后被新规则阻断；显式配置 `checks` 时按配置生效。新工作区模板已包含 `layout`，无需迁移。
 - 未设置 `sizes.table` 的旧主题继续使用 `sizes.column`。
-- `examples/showcase-deck` 保持旧格式，作为向后兼容回归样本；`examples/design-stage-deck` 展示设计阶段 spec 字段、ticket 契约与新增视觉载体的完整示例。
+- `examples/showcase-deck` 作为向后兼容主题回归样本，同时演示 `image`、`image_full`、`image_grid`、`image_annotate` 与 `assets/CREDITS.md` 的图片素材流程；`examples/design-stage-deck` 展示设计阶段 spec 字段、ticket 契约与新增视觉载体的完整示例。
 - 修改 slide 后至少运行 `deckkit check`；有视觉改动时运行 `deckkit render` 并实际查看 PNG。
 - `deck.yaml` 的 `images` 块与 `assets/CREDITS.md` 均可选；旧工作区不需要迁移，`check`、`build`、`render` 继续保持离线且行为不变。
 - 修改 `deckkit` 格式、检查规则或模板后，同步更新 `skills/deck/claim-first/SLIDE-FORMAT.md` 与 `tests/`。
