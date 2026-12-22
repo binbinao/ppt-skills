@@ -156,6 +156,7 @@ class DeckConfig:
     max_consecutive_text_pages: int | None = 2
     min_visual_page_ratio: float | None = 0.4
     min_bullet_chars: float | None = 12.0
+    min_content_fill_ratio: float | None = 0.5
     images: ImageConfig = field(default_factory=ImageConfig)
 
 
@@ -324,6 +325,9 @@ def load_workspace(root: str | Path = ".") -> Workspace:
         ),
         min_bullet_chars=_parse_check_positive_number(
             checks, "min_bullet_chars", None if legacy_theme else 12.0
+        ),
+        min_content_fill_ratio=_parse_check_ratio(
+            checks, "min_content_fill_ratio", None if legacy_theme else 0.5
         ),
         images=images,
     )

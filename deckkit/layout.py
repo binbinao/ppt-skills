@@ -571,16 +571,25 @@ def metrics_layout(geometry: Geometry, columns: int, footer_h: float = 0.0) -> M
     block_top = geometry.content_top
     block_h = max(geometry.content_h - footer_h, 0.5)
     content_h = METRICS_VALUE_H + METRICS_BLOCK_GAP + METRICS_LABEL_H + METRICS_BLOCK_GAP + METRICS_NOTE_H
-    top = block_top + max((block_h - content_h) / 2, 0.2)
-    value_top = top
-    label_top = value_top + METRICS_VALUE_H + METRICS_BLOCK_GAP
-    note_top = label_top + METRICS_LABEL_H + METRICS_BLOCK_GAP
+    padding = geometry.card_padding
+    if block_h >= content_h + 2 * padding:
+        value_top = block_top + padding
+        label_top = value_top + METRICS_VALUE_H + METRICS_BLOCK_GAP
+        label_bottom = label_top + METRICS_LABEL_H
+        note_top = max(
+            block_top + block_h - padding - METRICS_NOTE_H,
+            label_bottom + METRICS_BLOCK_GAP,
+        )
+    else:
+        value_top = block_top + max((block_h - content_h) / 2, 0.2)
+        label_top = value_top + METRICS_VALUE_H + METRICS_BLOCK_GAP
+        note_top = label_top + METRICS_LABEL_H + METRICS_BLOCK_GAP
     return MetricsLayout(
         n,
         col_w,
         geometry.card_gap,
         METRICS_ACCENT_W,
-        geometry.card_padding,
+        padding,
         inner_w,
         block_top,
         block_h,

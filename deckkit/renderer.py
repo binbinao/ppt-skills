@@ -397,6 +397,7 @@ def _add_metric_block(
             font_name=fonts["body"],
             size=note_size,
             color=note_color,
+            anchor=MSO_ANCHOR.BOTTOM,
         )
 
 
@@ -1818,7 +1819,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             value_size, _ = fit_metric_value_font(
                 value,
                 layout.inner_w,
-                float(sizes["section"]),
+                float(sizes.get("metric", sizes["section"])),
                 workspace.config.min_font_pt,
             )
             _add_metric_block(
