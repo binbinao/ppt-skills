@@ -1,5 +1,5 @@
 interface:
   display_name: "Design Deck"
-  short_description: "选择视觉方向并填写逐页设计"
+  short_description: "选择视觉方向、图片策略与逐页设计"
 policy:
   allow_implicit_invocation: false

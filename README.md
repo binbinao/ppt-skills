@@ -125,7 +125,7 @@ flowchart LR
 
 入口匝道：`/deck-triage` 处理外部请求与反馈，`/diagnosing-decks` 诊断坏掉的 deck，`/deck-wayfinder` 处理一个 session 装不下的巨大模糊 effort，`/improve-deck-system` 整理模板与 deck 系统。
 
-图中带 `/` 的入口多数是 user-invoked；`claim-first`、`deck-review`、`deck-package` 等 model-invoked skill 可以由 agent 自动触发，也可以直接点名调用。`build-deck` 与 `build-deck-spec` 在构建时都会调用 `claim-first`。
+图中带 `/` 的入口多数是 user-invoked；`claim-first`、`deck-review`、`deck-package`、`source-visuals` 等 model-invoked skill 可以由 agent 自动触发，也可以直接点名调用。`build-deck` 与 `build-deck-spec` 在构建时都会调用 `claim-first`；构建图片页时调用 `source-visuals`，由它负责素材来源、授权、AI 标注与 `assets/CREDITS.md`，只有获用户或 ticket 授权时才运行 `deckkit image` 搜索或生图。
 
 ## Skills
 
@@ -166,7 +166,7 @@ flowchart LR
 | deck | [`research`](./skills/deck/research/SKILL.md) | 对照一手来源调研并留下带引用的 Markdown |
 | deck | [`deck-package`](./skills/deck/deck-package/SKILL.md) | 组织 deck 摘要、验证证据、交付物与 door 判断 |
 | deck | [`diagnosing-decks`](./skills/deck/diagnosing-decks/SKILL.md) | 诊断渲染、版式、字体或叙事的坏掉状态 |
-| deck | [`source-visuals`](./skills/deck/source-visuals/SKILL.md) | 检查图片与图表素材的授权、分辨率与诚信 |
+| deck | [`source-visuals`](./skills/deck/source-visuals/SKILL.md) | 图片素材来源、授权、AI 标注与 CREDITS 的单一 owner，检查分辨率、alt 与图表诚信 |
 | productivity | [`grilling`](./skills/productivity/grilling/SKILL.md) | 持续追问的访谈 primitive |
 | productivity | [`wizard`](./skills/productivity/wizard/SKILL.md) | 生成交互式 bash 向导完成只有人能做的步骤 |
 | productivity | [`writing-for-agents`](./skills/productivity/writing-for-agents/SKILL.md) | 编写 agent 消费文档的 reference |
@@ -183,7 +183,7 @@ flowchart LR
 ├── theme.yaml            # 颜色、字体、字号、版式间距与 slide 尺寸 token
 ├── deck.yaml             # deck 名称、时长、页数上限与检查配置
 ├── slides/NN-slug.md     # 每页内容，按文件名排序
-├── assets/               # 图片与素材
+├── assets/               # 图片、素材与 CREDITS.md
 ├── docs/adr/             # 叙事与格式决策记录
 ├── .scratch/<slug>/      # spec、slide tickets、research、rehearsal
 └── dist/                 # pptx、pdf 与 png 输出
