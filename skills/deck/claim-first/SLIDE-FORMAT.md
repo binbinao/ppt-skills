@@ -45,13 +45,13 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `big_number` | `value`、`claim` | `label` 或 `title` 至少一个；可选正文；`value` 建议不超过 12 字符 |
 | `quote` | `quote` 或 `title`、`claim` | 可选 `attribution`；正文忽略 |
 | `two_column` | `title`、`claim` | 正文恰好两个 `## 分栏标题`，每个分栏用 `- ` 列表；legacy 可选 `ratio`（默认 `50:50`，范围 `30:70` 到 `70:30`）、`variant`（`plain` 或 `panel`，默认 `plain`）；v1 中比宽、surface 与密度由 `composition_role` 推导 |
-| `table` | `title`、`claim` | 正文为 Markdown 表格；必须含表头分隔行；最多 7 行（含表头）；可选 `caption`、`source`；分隔行支持 `:---`、`:---:`、`---:` 列对齐 |
+| `table` | `title`、`claim` | 正文为 Markdown 表格；必须含表头分隔行；最多 7 行（含表头）；可选 `caption`、`source`；分隔行支持 `:---`、`:---:`、`---:` 列对齐；v1 按各列内容量分配列宽 |
 | `image` | `image`、`claim` | `image` 为相对工作区根的路径；legacy 可选 `title`、`caption`、`alt`、`source`、`fit`（`contain` 默认或 `cover`）、`focus`（`center` 默认、`top`、`bottom`、`left`、`right`）；`alt` 缺省回退 `caption`；v1 中 `fit`/`frame`/`overlay` 来自 `image_role`，`focus` 来自 `assets/manifest.yaml`，`alt`、`caption`、`source` 必填且非空 |
 | `image_text` | `title`、`claim`、`image` | legacy `image_side` 为 `left` 或 `right`，默认 `left`；`image_ratio` 默认 45，范围 35 到 55；legacy 可选 `caption`、`alt`、`source`、`fit`、`focus`；v1 中图片侧与宽度比例来自 `composition_role`，`fit` 来自 `image_role`，`focus` 来自 manifest，`alt`、`caption`、`source` 必填；正文为短要点列表，最多 4 条 |
 | `image_full` | `claim`、`image` | 全出血封面图，`image` 以 `cover` 铺满整页并叠加 `scrim` 遮罩；legacy 可选 `title`、`caption`、`alt`、`source`、`focus`（默认 `center`）、`align`（`left` 默认或 `center`）、`scrim`（0 到 0.85，默认 `0.65`）；v1 中 `fit: cover`、`frame: none`、`scrim` 与安全区对齐由 `image_role` / `composition_role` 推导，`alt`、`caption`、`source` 必填；文字使用 `colors.on_scrim` |
 | `image_grid` | `title`、`claim`、`images` | `images` 为 2 到 6 项列表，每项必填 `path`；legacy 可选 `caption`、`alt`、`focus`，可选 `columns: 2\|3` 与 `source`；v1 中每项 `alt`、`caption` 必填，每项可带 `source` 且必须全有或全无，全部省略时 slide 级 `source` 必填；`columns` 由 `composition_role.density` 推导，`focus` 来自 manifest；单元格使用 `cover` 裁剪与 `border` 边框 |
 | `image_annotate` | `title`、`claim`、`image`、`annotations` | `annotations` 为 1 到 5 项列表，每项必填 `x`、`y`（0 到 1，相对于显示图片的位置）与 `text`，可选 `label`（默认按顺序 1、2、3...）；legacy 可选 `caption`、`alt`、`source`、`fit`（默认 `contain`）、`focus`；v1 中 `fit` 来自角色且必须为 `contain`，`focus` 来自 manifest，`alt`、`caption`、`source` 必填；图片在左约 62%，编号图例在右约 38% |
-| `cards` | `title`、`claim` | legacy 可选 `columns: 2\|3\|4`，默认 3；v1 中列数必须等于 `## 卡片标题` 分节数，并由内容推导；v1 可选 `caption`、`source` 渲染为视觉下方页脚；每张卡片一段短说明或最多 2 条 `- ` 要点 |
+| `cards` | `title`、`claim` | legacy 可选 `columns: 2\|3\|4`，默认 3；v1 中列数必须等于 `## 卡片标题` 分节数，并由内容推导；v1 `composition_role.flow: vertical` 时渲染为等宽行式卡片（标题在左、正文在右），否则等宽竖卡；v1 可选 `caption`、`source` 渲染为视觉下方页脚；每张卡片一段短说明或最多 2 条 `- ` 要点 |
 | `process` | `title`、`claim` | legacy 可选 `direction: horizontal` 或 `vertical`，默认 `horizontal`；v1 中方向来自 `composition_role.flow`；正文需要 2 到 5 个 `## 步骤标题`，每个步骤下一行短说明 |
 | `metrics` | `title`、`claim` | 正文每行 `- 数值 \| 标签 \| 可选说明`，需要 2 到 4 项；可选 `caption`、`source` |
 | `chart` | `title`、`claim` | 可选 `chart: bar` 或 `chart: line`，默认 `bar`（纵向柱状图）；正文必须是数值表格；可选 `caption`、`source`、`unit`、`x_label`、`y_label`、`number_format` |
@@ -201,7 +201,7 @@ notes: 标记坐标相对于实际显示的图片区域，从左到右、从上�
 ---
 ```
 
-`annotations` 至少 1 项、最多 5 项；`x` 与 `y` 必须在 0 到 1 之间，`text` 必填，`label` 缺省按 1、2、3... 编号。截图类图片默认 `fit: contain`；右侧图例按 18pt 正文字号估算，单条标注建议不超过 2 行，图例总高度超过可用区报 `text-overflow` error。
+`annotations` 至少 1 项、最多 5 项；`x` 与 `y` 必须在 0 到 1 之间，`text` 必填，`label` 缺省按 1、2、3... 编号。截图类图片默认 `fit: contain`；右侧图例按 18pt 正文字号估算，行中心与图片 marker 的 `y` 对齐并避免相邻重叠；单条标注建议不超过 2 行，图例总高度超过可用区报 `text-overflow` error。
 
 ### 卡片页示例
 
@@ -269,7 +269,7 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 - 3 天 | 交付周期 | 从初稿到可交付
 ```
 
-`metrics` 每行写 `- 数值 | 标签 | 可选说明`，需要 2 到 4 项。数值字号取 `sizes.metric`，缺省回退 `sizes.section`；指标卡片内数值块顶部对齐，说明块锚定在面板底部。数值超过 12 字符给 `metric-too-long` warning，最小字号下仍放不下报 `text-overflow` error。
+`metrics` 每行写 `- 数值 | 标签 | 可选说明`，需要 2 到 4 项。数值字号取 `sizes.metric`，缺省回退 `sizes.section`；指标卡片内数值块顶部对齐。v1 说明字号取 `sizes.column` 并紧随标签，legacy 使用 `sizes.small` 并锚定在面板底部。数值超过 12 字符给 `metric-too-long` warning，最小字号下仍放不下报 `text-overflow` error。
 
 ## Visual v1 视觉契约
 
@@ -349,13 +349,13 @@ visual:
 | `density` | `compact`、`standard` 或 `spacious` | 按 `0.75`、`1`、`1.25` 缩放 `layout.gap`、`card_gap` 与 `card_padding` |
 | `weight` | `quiet`、`standard` 或 `dominant` | 单页视觉重量 |
 | `surface` | `plain` 或 `panel` | 仅 `two_column` 使用，控制是否加卡片底板 |
-| `flow` | `horizontal` 或 `vertical` | 仅 `process` 使用 |
+| `flow` | `horizontal` 或 `vertical` | `process` 使用方向；v1 `cards` 的 `vertical` 渲染为行式卡片 |
 
 版式映射：
 
 - `image_text`：`focal_side` 指图片侧，禁止 `center`；`split_bias` 为 `focal` / `balanced` / `supporting` 时图片宽度分别为内容宽的 `55%` / `45%` / `35%`。
 - `two_column`：`focal_side` 指较宽的一侧；`focal_side: center` 表示 `50:50`，此时 `split_bias` 必须是 `balanced`；非 center 时较宽侧占 `65%` / `50%` / `35%`，分别对应 `focal` / `balanced` / `supporting`。`two_column` 的 `surface` 轴取角色值 `plain` 或 `panel`。
-- `cards`：列数恒等于正文 `## 卡片标题` 分节数；不再读取 `columns`。
+- `cards`：列数恒等于正文 `## 卡片标题` 分节数；不再读取 `columns`；`flow: vertical` 时改为纵向堆叠的行式卡片，标题与正文左右排布。
 - `process`：`flow` 为 `horizontal` 或 `vertical`。
 - `image_grid` 列数：`compact` 下 2 张为 2 列、其余为 3 列；`standard` 下 2 到 4 张为 2 列、5 到 6 张为 3 列；`spacious` 恒为 2 列。
 
@@ -523,7 +523,7 @@ v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报�
 - visual v1：`visual.version` 非 1、角色缺失或未知、角色字段缺失/未知/越界、slide 使用禁止视觉字段、`image_role` 与版式硬约束冲突、manifest 缺失条目或未知 key、图片 `style` 不匹配角色 `styles`、图片页 `alt`/`caption`/`source` 缺失、`image_grid` 来源混用或全缺、`source` 内部路径、`image_full` 安全区溢出与合成对比度低于 4.5:1、独立 claim 槽位超过 2 行或槽位高度
 - visual v1 warning：`legacy-visual`（每个 legacy workspace 一次）、`image_grid` 未填满行、rhythm weight 组合警告、图片页比例/连续图片页/连续 peak/连续文字页/低密度比例超过 `visual.rhythm_rules` 阈值
 
-估算基于 `deckkit/layout.py` 的几何与字符宽度模型，使用与渲染器一致的区域尺寸；表格行高由检查器与渲染器共用 `estimate_table_layout`。`deckkit check` 不检查字体是否本机可用，字体可用性由 `setup-deck-skills` 与工作区初始化验证。
+估算基于 `deckkit/layout.py` 的几何与字符宽度模型，使用与渲染器一致的区域尺寸；表格列宽与行高由检查器与渲染器共用 `estimate_table_layout`，v1 按 `sqrt(字符宽度)` 权重分配列宽并限制在 18% 到 55%。`deckkit check` 不检查字体是否本机可用，字体可用性由 `setup-deck-skills` 与工作区初始化验证。
 
 ## 命令
 

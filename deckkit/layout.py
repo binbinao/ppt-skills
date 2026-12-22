@@ -19,12 +19,20 @@ FULL_BLEED_TOP = 0.7
 IMAGE_TEXT_IMAGE_H = 4.8
 CARD_HEADING_GAP = 0.18
 CARD_ACCENT_H = 3 / 96
+CARD_ROW_GAP = 0.12
+CARD_ROW_PADDING_V = 0.12
+CARD_ROW_COLUMN_GAP = 0.25
+CARD_ROW_HEADING_RATIO = 0.2
+CARD_ROW_HEADING_MIN = 1.6
+CARD_ROW_HEADING_MAX = 3.0
 PROCESS_DOT_D = 0.34
 PROCESS_CONNECTOR_PT = 2 / 96
 PROCESS_NODE_PAD = 0.12
 PROCESS_DOT_GAP = 0.22
 PROCESS_HEADING_GAP = 0.12
 METRICS_ACCENT_W = 4 / 96
+METRICS_GAP = 0.24
+METRICS_PADDING = 0.24
 METRICS_VALUE_H = 1.0
 METRICS_LABEL_H = 0.74
 METRICS_NOTE_H = 1.2
@@ -38,10 +46,12 @@ FULL_FOOTER_BOTTOM = 1.15
 FULL_CLAIM_H = 1.8
 FULL_TITLE_H = 1.25
 FULL_TITLE_GAP = 0.15
-ANNOTATE_RATIO = 62
+ANNOTATE_RATIO = 59
 ANNOTATE_BADGE_D = 0.34
 ANNOTATE_TEXT_GAP = 0.48
 ANNOTATE_ITEM_GAP = 0.2
+TABLE_MIN_COL_RATIO = 0.18
+TABLE_MAX_COL_RATIO = 0.55
 
 
 def visual_footer_text(caption: str, source: str) -> str:
@@ -82,12 +92,43 @@ def visual_footer_text_height(
 
 @dataclass(frozen=True)
 class TableLayout:
-    col_width: float
+    col_widths: tuple[float, ...]
     row_heights: list[float]
 
     @property
     def total_height(self) -> float:
         return sum(self.row_heights)
+
+
+def _clamped_column_ratios(weights: list[float]) -> list[float]:
+    n = len(weights)
+    if n == 0:
+        return []
+    if n == 1:
+        return [1.0]
+    lower = min(TABLE_MIN_COL_RATIO, 1.0 / n)
+    upper = max(TABLE_MAX_COL_RATIO, 1.0 / n)
+    fixed: dict[int, float] = {}
+    while len(fixed) < n:
+        remaining = 1.0 - sum(fixed.values())
+        free = [i for i in range(n) if i not in fixed]
+        weight_sum = sum(max(weights[i], 0.0) for i in free)
+        if weight_sum <= 0:
+            candidate = {i: remaining / len(free) for i in free}
+        else:
+            candidate = {
+                i: remaining * max(weights[i], 0.0) / weight_sum for i in free
+            }
+        for i, ratio in candidate.items():
+            if ratio < lower:
+                fixed[i] = lower
+                break
+            if ratio > upper:
+                fixed[i] = upper
+                break
+        else:
+            fixed.update(candidate)
+    return [fixed[i] for i in range(n)]
 
 
 def estimate_table_layout(
@@ -97,20 +138,44 @@ def estimate_table_layout(
     available_h: float,
     *,
     line_factor: float = 1.15,
+    content_aware: bool = False,
 ) -> TableLayout:
-    """按等宽列与单元格内边距估算表格每行高度，检查器与渲染器共用。"""
+    """估算表格列宽与每行高度；v1 按内容量分配列宽，检查器与渲染器共用。"""
     ncols = max(len(rows[0]), 1)
-    col_width = width_in / ncols
+    if content_aware:
+        weights = [
+            math.sqrt(
+                max(
+                    (
+                        char_units(row[c])
+                        for row in rows
+                        if c < len(row)
+                    ),
+                    default=1.0,
+                )
+            )
+            or 1.0
+            for c in range(ncols)
+        ]
+        ratios = _clamped_column_ratios(weights)
+        col_widths = tuple(width_in * ratio for ratio in ratios)
+    else:
+        col_widths = tuple(width_in / ncols for _ in range(ncols))
     base = min(0.9, available_h / max(len(rows), 1))
-    cell_width = max(col_width - 0.16, 0.2)
     heights: list[float] = []
     for row in rows:
         needed = max(
-            estimate_paragraph_height(cell, cell_width, font_pt, line_factor=line_factor) + 0.08
-            for cell in row
+            estimate_paragraph_height(
+                cell,
+                max(col_widths[c] - 0.16, 0.2),
+                font_pt,
+                line_factor=line_factor,
+            )
+            + 0.08
+            for c, cell in enumerate(row)
         )
         heights.append(max(base, needed))
-    return TableLayout(col_width=col_width, row_heights=heights)
+    return TableLayout(col_widths=col_widths, row_heights=heights)
 
 
 @dataclass(frozen=True)
@@ -294,6 +359,52 @@ class CardGridLayout:
 
     def left(self, geometry: Geometry, index: int) -> float:
         return geometry.margin_x + index * (self.card_w + self.card_gap)
+
+
+@dataclass(frozen=True)
+class CardRowLayout:
+    rows: int
+    card_w: float
+    card_h: float
+    card_gap: float
+    padding_h: float
+    padding_v: float
+    heading_w: float
+    column_gap: float
+    inner_h: float
+    body_w: float
+
+    def top(self, geometry: Geometry, index: int) -> float:
+        return geometry.content_top + index * (self.card_h + self.card_gap)
+
+
+def card_row_layout(geometry: Geometry, rows: int, footer_h: float = 0.0) -> CardRowLayout:
+    n = max(rows, 1)
+    gap = min(geometry.card_gap, CARD_ROW_GAP)
+    padding_h = geometry.card_padding
+    padding_v = min(geometry.card_padding, CARD_ROW_PADDING_V)
+    available_h = max(geometry.content_h - footer_h, 0.5)
+    card_w = geometry.content_w
+    card_h = max((available_h - gap * (n - 1)) / n, 0.35)
+    inner_w = max(card_w - 2 * padding_h, 0.1)
+    heading_w = min(
+        max(inner_w * CARD_ROW_HEADING_RATIO, CARD_ROW_HEADING_MIN),
+        CARD_ROW_HEADING_MAX,
+        max(inner_w - CARD_ROW_COLUMN_GAP - 1.0, 0.5),
+    )
+    body_w = max(inner_w - heading_w - CARD_ROW_COLUMN_GAP, 0.5)
+    return CardRowLayout(
+        rows=n,
+        card_w=card_w,
+        card_h=card_h,
+        card_gap=gap,
+        padding_h=padding_h,
+        padding_v=padding_v,
+        heading_w=heading_w,
+        column_gap=CARD_ROW_COLUMN_GAP,
+        inner_h=max(card_h - 2 * padding_v, 0.1),
+        body_w=body_w,
+    )
 
 
 def _theme_number(value: Any, default: float) -> float:
@@ -535,6 +646,41 @@ def annotate_legend_height(texts: list[str], text_width: float, font_pt: float, 
     return sum(heights) + item_gap * (len(texts) - 1)
 
 
+def annotate_legend_tops(
+    y_positions: list[float],
+    texts: list[str],
+    text_width: float,
+    font_pt: float,
+    *,
+    placement_top: float,
+    placement_height: float,
+    content_top: float,
+    available_h: float,
+    item_gap: float,
+) -> list[float]:
+    """把图例行中心对齐到图中 marker，并避免相邻行重叠。"""
+    if not texts:
+        return []
+    heights = [annotate_item_height(text, text_width, font_pt) for text in texts]
+    max_bottom = content_top + available_h
+    tops: list[float] = []
+    for y, height in zip(y_positions, heights):
+        marker_y = placement_top + y * placement_height
+        top = min(max(marker_y - height / 2, content_top), max_bottom - height)
+        tops.append(max(top, content_top))
+    for i in range(1, len(tops)):
+        tops[i] = max(tops[i], tops[i - 1] + heights[i - 1] + item_gap)
+    overflow = tops[-1] + heights[-1] - max_bottom
+    if overflow > 0:
+        tops[-1] -= overflow
+        for i in range(len(tops) - 2, -1, -1):
+            tops[i] = min(tops[i], tops[i + 1] - heights[i] - item_gap)
+        if tops[0] < content_top:
+            shift = content_top - tops[0]
+            tops = [top + shift for top in tops]
+    return tops
+
+
 def card_grid_layout(geometry: Geometry, columns: int, footer_h: float = 0.0) -> CardGridLayout:
     gap = geometry.card_gap
     card_w = max((geometry.content_w - gap * (columns - 1)) / columns, 0.1)
@@ -565,30 +711,53 @@ def process_layout(
     return ProcessLayout(direction, n, node_w, text_w, content_h)
 
 
-def metrics_layout(geometry: Geometry, columns: int, footer_h: float = 0.0) -> MetricsLayout:
+def metric_note_size(sizes: dict[str, Any], v1: bool) -> float:
+    small = _theme_number(sizes.get("small"), 12.0)
+    if not v1:
+        return small
+    return _theme_number(sizes.get("column"), small)
+
+
+def metrics_layout(
+    geometry: Geometry,
+    columns: int,
+    footer_h: float = 0.0,
+    *,
+    follow_label: bool = False,
+) -> MetricsLayout:
     n = max(columns, 1)
-    col_w = max((geometry.content_w - geometry.card_gap * (n - 1)) / n, 0.1)
-    inner_w = max(col_w - METRICS_ACCENT_W - 2 * geometry.card_padding, 0.1)
+    gap = min(geometry.card_gap, METRICS_GAP) if follow_label else geometry.card_gap
+    padding = (
+        min(geometry.card_padding, METRICS_PADDING) if follow_label else geometry.card_padding
+    )
+    col_w = max((geometry.content_w - gap * (n - 1)) / n, 0.1)
+    inner_w = max(col_w - METRICS_ACCENT_W - 2 * padding, 0.1)
     block_top = geometry.content_top
     block_h = max(geometry.content_h - footer_h, 0.5)
     content_h = METRICS_VALUE_H + METRICS_BLOCK_GAP + METRICS_LABEL_H + METRICS_BLOCK_GAP + METRICS_NOTE_H
-    padding = geometry.card_padding
     if block_h >= content_h + 2 * padding:
         value_top = block_top + padding
         label_top = value_top + METRICS_VALUE_H + METRICS_BLOCK_GAP
-        label_bottom = label_top + METRICS_LABEL_H
-        note_top = max(
-            block_top + block_h - padding - METRICS_NOTE_H,
-            label_bottom + METRICS_BLOCK_GAP,
-        )
     else:
         value_top = block_top + max((block_h - content_h) / 2, 0.2)
         label_top = value_top + METRICS_VALUE_H + METRICS_BLOCK_GAP
+    if follow_label:
         note_top = label_top + METRICS_LABEL_H + METRICS_BLOCK_GAP
+        note_h = max(block_top + block_h - padding - note_top, 0.2)
+    else:
+        label_bottom = label_top + METRICS_LABEL_H
+        if block_h >= content_h + 2 * padding:
+            note_top = max(
+                block_top + block_h - padding - METRICS_NOTE_H,
+                label_bottom + METRICS_BLOCK_GAP,
+            )
+        else:
+            note_top = label_bottom + METRICS_BLOCK_GAP
+        note_h = METRICS_NOTE_H
     return MetricsLayout(
         n,
         col_w,
-        geometry.card_gap,
+        gap,
         METRICS_ACCENT_W,
         padding,
         inner_w,
@@ -599,7 +768,7 @@ def metrics_layout(geometry: Geometry, columns: int, footer_h: float = 0.0) -> M
         label_top,
         METRICS_LABEL_H,
         note_top,
-        METRICS_NOTE_H,
+        note_h,
     )
 
 

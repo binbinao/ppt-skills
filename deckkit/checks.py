@@ -32,6 +32,7 @@ from .layout import (
     annotate_layout,
     annotate_legend_height,
     card_grid_layout,
+    card_row_layout,
     char_units,
     estimate_bullets_height,
     estimate_lines,
@@ -43,6 +44,7 @@ from .layout import (
     image_grid_layout,
     image_placement,
     image_text_placement,
+    metric_note_size,
     metrics_layout,
     process_layout,
     single_image_layout,
@@ -1451,8 +1453,10 @@ def _check_slide(
             if columns < 1:
                 issues.append(Issue("error", "empty-card", "cards 至少需要 1 个 ## 卡片", rel))
                 columns = 1
+            row_layout = str((composition or {}).get("flow", "horizontal")) == "vertical"
         else:
             columns = card_columns(slide)
+            row_layout = False
             if len(sections) != columns:
                 issues.append(
                     Issue(
@@ -1462,7 +1466,62 @@ def _check_slide(
                         rel,
                     )
                 )
-        layout = card_grid_layout(geometry, columns)
+        footer = visual_footer_text(
+            str(slide.value("caption", "") or ""),
+            str(slide.value("source", "") or ""),
+        ) if v1 else ""
+        footer_h = footer_reservation(footer, geometry.content_w) if footer else 0.0
+        if row_layout:
+            rows = card_row_layout(geometry, max(columns, 1), footer_h=footer_h)
+            inner_full_w = max(rows.card_w - 2 * rows.padding_h, 0.5)
+            for index, (heading, body) in enumerate(sections):
+                heading = heading.strip()
+                body = body.strip()
+                if not heading or not body:
+                    issues.append(Issue("error", "empty-card", f"第 {index + 1} 个卡片需要标题和内容", rel))
+                heading_h = 0.0
+                if heading:
+                    if estimate_lines(heading, rows.heading_w, subtitle_size) > 1:
+                        issues.append(
+                            Issue(
+                                "warning",
+                                "card-title-long",
+                                f"卡片标题估算超过 1 行：{heading}",
+                                rel,
+                            )
+                        )
+                    heading_h = estimate_paragraph_height(
+                        heading, rows.heading_w, subtitle_size, line_factor=1.15
+                    )
+                if not body:
+                    continue
+                body_w = rows.body_w if heading else inner_full_w
+                if is_bullet_body(body):
+                    items = parse_bullets(body)
+                    if len(items) > 2:
+                        issues.append(
+                            Issue(
+                                "error",
+                                "too-many-bullets",
+                                f"卡片「{heading or index + 1}」列表项 {len(items)} 条，最多 2 条",
+                                rel,
+                            )
+                        )
+                    body_h = estimate_bullets_height(items, body_w, column_size, spacing_pt=4.0)
+                else:
+                    body_h = estimate_paragraph_height(body, body_w, column_size)
+                total = max(heading_h, body_h)
+                if total > rows.inner_h + 0.05:
+                    issues.append(
+                        Issue(
+                            "error",
+                            "text-overflow",
+                            f"卡片「{heading or index + 1}」估算高度 {total:.2f}in，超过内区 {rows.inner_h:.2f}in",
+                            rel,
+                        )
+                    )
+            return
+        layout = card_grid_layout(geometry, columns, footer_h=footer_h)
         card_heading_gap = CARD_HEADING_GAP * (density_factor(composition) if v1 else 1.0)
         for index, (heading, body) in enumerate(sections):
             heading = heading.strip()
@@ -1606,13 +1665,19 @@ def _check_slide(
                 )
             )
             return
-        layout = metrics_layout(geometry, len(items), footer_reservation(footer, geometry.content_w))
+        layout = metrics_layout(
+            geometry,
+            len(items),
+            footer_reservation(footer, geometry.content_w),
+            follow_label=v1,
+        )
+        note_size = metric_note_size(sizes, v1)
         max_content_h = 0.0
         for value, label, note in items:
             label_h = estimate_paragraph_height(label, layout.inner_w, body_size, line_factor=1.15)
             content_h = layout.value_h + METRICS_BLOCK_GAP + label_h
             if note:
-                note_h = estimate_paragraph_height(note, layout.inner_w, small_size, line_factor=1.15)
+                note_h = estimate_paragraph_height(note, layout.inner_w, note_size, line_factor=1.15)
                 content_h += METRICS_BLOCK_GAP + note_h
             max_content_h = max(max_content_h, content_h)
         fill = min(max_content_h / layout.block_h, 1.0) if layout.block_h > 0 else 0.0
@@ -1634,7 +1699,7 @@ def _check_slide(
                 )
             check_text("指标标签", label, layout.inner_w, body_size, layout.label_h, line_factor=1.15)
             if note:
-                check_text("指标说明", note, layout.inner_w, small_size, layout.note_h, line_factor=1.15)
+                check_text("指标说明", note, layout.inner_w, note_size, layout.note_h, line_factor=1.15)
         return
 
     if slide.type == "bullets":
@@ -1736,7 +1801,13 @@ def _check_slide(
         footer = visual_footer_text(caption, source)
         check_footer("视觉说明", footer, geometry.content_w)
         available_h = geometry.content_h - footer_reservation(footer, geometry.content_w)
-        table_layout = estimate_table_layout(rows, geometry.content_w, table_font_size(theme), available_h)
+        table_layout = estimate_table_layout(
+            rows,
+            geometry.content_w,
+            table_font_size(theme),
+            available_h,
+            content_aware=v1,
+        )
         if table_layout.total_height > available_h + 0.05:
             issues.append(
                 Issue(

@@ -29,6 +29,7 @@ from .layout import (
     IMAGE_HEADER_CLAIM_TOP,
     IMAGE_HEADER_TITLE_H,
     IMAGE_TEXT_IMAGE_H,
+    METRICS_ACCENT_W,
     PROCESS_CONNECTOR_PT,
     PROCESS_DOT_D,
     PROCESS_DOT_GAP,
@@ -40,8 +41,9 @@ from .layout import (
     TableLayout,
     annotate_item_height,
     annotate_layout,
-    annotate_legend_height,
+    annotate_legend_tops,
     card_grid_layout,
+    card_row_layout,
     estimate_paragraph_height,
     estimate_table_layout,
     fit_metric_value_font,
@@ -53,6 +55,7 @@ from .layout import (
     image_grid_layout,
     image_placement,
     image_text_placement,
+    metric_note_size,
     metrics_layout,
     process_layout,
     single_image_layout,
@@ -223,6 +226,8 @@ def _add_card(
     height: float,
     geometry: Geometry,
     workspace: Workspace,
+    *,
+    row: bool = False,
 ):
     colors = workspace.theme["colors"]
     shape = slide.shapes.add_shape(
@@ -247,9 +252,20 @@ def _add_card(
         shape.adjustments[0] = min(0.5, geometry.card_radius / max(min(width, height), 0.01))
     except Exception:
         pass
-    line_w = max(width - 2 * geometry.card_radius, 0.0)
-    if line_w > 0:
-        _add_rect(slide, left + geometry.card_radius, top, line_w, CARD_ACCENT_H, _rgb(colors["accent"]))
+    if row:
+        inset = min(geometry.card_radius, max(height / 4, 0.0))
+        _add_rect(
+            slide,
+            left,
+            top + inset,
+            METRICS_ACCENT_W,
+            max(height - 2 * inset, 0.05),
+            _rgb(colors["accent"]),
+        )
+    else:
+        line_w = max(width - 2 * geometry.card_radius, 0.0)
+        if line_w > 0:
+            _add_rect(slide, left + geometry.card_radius, top, line_w, CARD_ACCENT_H, _rgb(colors["accent"]))
     return shape
 
 
@@ -360,6 +376,7 @@ def _add_metric_block(
     label_color: RGBColor,
     note_color: RGBColor,
     fonts: dict[str, Any],
+    note_anchor: MSO_ANCHOR = MSO_ANCHOR.BOTTOM,
 ) -> None:
     _add_text(
         slide,
@@ -397,7 +414,7 @@ def _add_metric_block(
             font_name=fonts["body"],
             size=note_size,
             color=note_color,
-            anchor=MSO_ANCHOR.BOTTOM,
+            anchor=note_anchor,
         )
 
 
@@ -414,13 +431,13 @@ def _add_table(
     colors = theme["colors"]
     fonts = theme["fonts"]
     font_size = table_font_size(theme)
-    total_width = layout.col_width * len(rows[0])
+    total_width = sum(layout.col_widths)
     shape = slide.shapes.add_table(
         len(rows), len(rows[0]), Inches(left), Inches(top), Inches(total_width), Inches(layout.total_height)
     )
     table = shape.table
-    for col in table.columns:
-        col.width = Inches(layout.col_width)
+    for col, width in zip(table.columns, layout.col_widths):
+        col.width = Inches(width)
     alignments_map = {
         "left": PP_ALIGN.LEFT,
         "center": PP_ALIGN.CENTER,
@@ -1085,7 +1102,13 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             str(data.value("source", "") or ""),
         )
         available_h = geometry.content_h - footer_h_for(footer, geometry.content_w)
-        table_layout = estimate_table_layout(rows, geometry.content_w, table_font_size(workspace.theme), available_h)
+        table_layout = estimate_table_layout(
+            rows,
+            geometry.content_w,
+            table_font_size(workspace.theme),
+            available_h,
+            content_aware=v1,
+        )
         _add_table(slide, rows, alignments, geometry.margin_x, geometry.content_top, table_layout, workspace)
         if footer:
             _add_visual_footer(
@@ -1417,10 +1440,20 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         body_size = float(sizes["body"])
         badge_size = float(min(sizes["small"], 14))
         texts = [item.text for item in annotations]
-        legend_h = annotate_legend_height(texts, layout.text_width, body_size, layout.item_gap)
-        row_top = geometry.content_top + max((layout.available_h - legend_h) / 2, 0.0)
-        for item in annotations:
+        row_tops = annotate_legend_tops(
+            [item.y for item in annotations],
+            texts,
+            layout.text_width,
+            body_size,
+            placement_top=placement.top,
+            placement_height=placement.height,
+            content_top=geometry.content_top,
+            available_h=layout.available_h,
+            item_gap=layout.item_gap,
+        )
+        for annotation_index, item in enumerate(annotations):
             row_h = annotate_item_height(item.text, layout.text_width, body_size)
+            row_top = row_tops[annotation_index]
             marker_x = placement.left + item.x * placement.width
             marker_y = placement.top + item.y * placement.height
             _add_marker(
@@ -1457,7 +1490,6 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 color=text_color,
                 line_spacing=1.35,
             )
-            row_top += row_h + layout.item_gap
 
         if footer:
             _add_visual_footer(
@@ -1557,15 +1589,15 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 font_name=fonts["body"],
                 size=float(sizes["small"]),
                 color=muted,
-                align=PP_ALIGN.CENTER,
+                align=PP_ALIGN.LEFT if v1 else PP_ALIGN.CENTER,
                 line_spacing=1.15,
             )
         _add_bullets(
             slide,
             text_x,
-            container_top,
+            placement.top if v1 else container_top,
             text_w,
-            container_h,
+            placement.height if v1 else container_h,
             parse_bullets(data.body),
             font_name=fonts["body"],
             size=float(sizes["body"]),
@@ -1580,74 +1612,143 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         sections = parse_sections(data.body)
         if v1:
             columns = max(len(sections), 1)
+            row_layout = str((composition or {}).get("flow", "horizontal")) == "vertical"
         else:
             columns = card_columns(data)
+            row_layout = False
         footer = visual_footer_text(
             str(data.value("caption", "") or ""),
             str(data.value("source", "") or ""),
         ) if v1 else ""
         footer_h = footer_h_for(footer, geometry.content_w) if footer else 0.0
-        layout = card_grid_layout(geometry, columns, footer_h=footer_h)
-        card_heading_gap = CARD_HEADING_GAP * (density_factor(composition) if v1 else 1.0)
-        for i, (heading, body) in enumerate(sections[:columns]):
-            heading = heading.strip()
-            body = body.strip()
-            left = layout.left(geometry, i)
-            top = geometry.content_top
-            _add_card(slide, left, top, layout.card_w, layout.card_h, geometry, workspace)
-            inner_left = left + layout.padding
-            inner_top = top + layout.padding
-            heading_h = 0.0
-            if heading:
-                heading_h = estimate_paragraph_height(
-                    heading,
-                    layout.inner_w,
-                    float(sizes["subtitle"]),
-                    line_factor=1.15,
-                )
-                _add_text(
+        if row_layout:
+            rows = card_row_layout(geometry, max(len(sections), 1), footer_h=footer_h)
+            inner_full_w = max(rows.card_w - 2 * rows.padding_h, 0.5)
+            for i, (heading, body) in enumerate(sections):
+                heading = heading.strip()
+                body = body.strip()
+                top = rows.top(geometry, i)
+                _add_card(
                     slide,
-                    inner_left,
-                    inner_top,
-                    layout.inner_w,
-                    heading_h,
-                    heading,
-                    font_name=fonts["heading"],
-                    size=float(sizes["subtitle"]),
-                    color=text_color,
-                    bold=True,
-                    line_spacing=1.15,
+                    geometry.margin_x,
+                    top,
+                    rows.card_w,
+                    rows.card_h,
+                    geometry,
+                    workspace,
+                    row=True,
                 )
-            if body:
-                gap = card_heading_gap if heading else 0.0
-                body_top = inner_top + heading_h + gap
-                body_h = max(layout.inner_h - heading_h - gap, 0.2)
-                if is_bullet_body(body):
-                    _add_bullets(
-                        slide,
-                        inner_left,
-                        body_top,
-                        layout.inner_w,
-                        body_h,
-                        parse_bullets(body),
-                        font_name=fonts["body"],
-                        size=float(sizes["column"]),
-                        color=muted,
-                        min_font_pt=workspace.config.min_font_pt,
-                    )
-                else:
+                inner_left = geometry.margin_x + rows.padding_h
+                inner_top = top + rows.padding_v
+                if heading:
                     _add_text(
                         slide,
                         inner_left,
-                        body_top,
-                        layout.inner_w,
-                        body_h,
-                        body,
-                        font_name=fonts["body"],
-                        size=float(sizes["column"]),
-                        color=muted,
-                        line_spacing=1.35,
+                        inner_top,
+                        rows.heading_w,
+                        rows.inner_h,
+                        heading,
+                        font_name=fonts["heading"],
+                        size=float(sizes["subtitle"]),
+                        color=text_color,
+                        bold=True,
+                        anchor=MSO_ANCHOR.MIDDLE,
+                        line_spacing=1.15,
                     )
+                if body:
+                    body_left = inner_left + (rows.heading_w + rows.column_gap if heading else 0.0)
+                    body_w = rows.body_w if heading else inner_full_w
+                    if is_bullet_body(body):
+                        _add_bullets(
+                            slide,
+                            body_left,
+                            inner_top,
+                            body_w,
+                            rows.inner_h,
+                            parse_bullets(body),
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            min_font_pt=workspace.config.min_font_pt,
+                            anchor=MSO_ANCHOR.MIDDLE,
+                        )
+                    else:
+                        _add_text(
+                            slide,
+                            body_left,
+                            inner_top,
+                            body_w,
+                            rows.inner_h,
+                            body,
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            anchor=MSO_ANCHOR.MIDDLE,
+                            line_spacing=1.35,
+                        )
+        else:
+            layout = card_grid_layout(geometry, columns, footer_h=footer_h)
+        if not row_layout:
+            card_heading_gap = CARD_HEADING_GAP * (density_factor(composition) if v1 else 1.0)
+            for i, (heading, body) in enumerate(sections[:columns]):
+                heading = heading.strip()
+                body = body.strip()
+                left = layout.left(geometry, i)
+                top = geometry.content_top
+                _add_card(slide, left, top, layout.card_w, layout.card_h, geometry, workspace)
+                inner_left = left + layout.padding
+                inner_top = top + layout.padding
+                heading_h = 0.0
+                if heading:
+                    heading_h = estimate_paragraph_height(
+                        heading,
+                        layout.inner_w,
+                        float(sizes["subtitle"]),
+                        line_factor=1.15,
+                    )
+                    _add_text(
+                        slide,
+                        inner_left,
+                        inner_top,
+                        layout.inner_w,
+                        heading_h,
+                        heading,
+                        font_name=fonts["heading"],
+                        size=float(sizes["subtitle"]),
+                        color=text_color,
+                        bold=True,
+                        line_spacing=1.15,
+                    )
+                if body:
+                    gap = card_heading_gap if heading else 0.0
+                    body_top = inner_top + heading_h + gap
+                    body_h = max(layout.inner_h - heading_h - gap, 0.2)
+                    if is_bullet_body(body):
+                        _add_bullets(
+                            slide,
+                            inner_left,
+                            body_top,
+                            layout.inner_w,
+                            body_h,
+                            parse_bullets(body),
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            min_font_pt=workspace.config.min_font_pt,
+                        )
+                    else:
+                        _add_text(
+                            slide,
+                            inner_left,
+                            body_top,
+                            layout.inner_w,
+                            body_h,
+                            body,
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            line_spacing=1.35,
+                        )
         if footer:
             _add_visual_footer(
                 slide,
@@ -1818,7 +1919,13 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             str(data.value("caption", "") or ""),
             str(data.value("source", "") or ""),
         )
-        layout = metrics_layout(geometry, len(items), footer_h_for(footer, geometry.content_w))
+        layout = metrics_layout(
+            geometry,
+            len(items),
+            footer_h_for(footer, geometry.content_w),
+            follow_label=v1,
+        )
+        note_size = metric_note_size(sizes, v1)
         for i, (value, label, note) in enumerate(items):
             left = layout.left(geometry, i)
             _add_metric_panel(
@@ -1853,11 +1960,12 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 note=note,
                 note_top=layout.note_top,
                 note_h=layout.note_h,
-                note_size=float(sizes["small"]),
+                note_size=note_size,
                 value_color=accent,
                 label_color=text_color,
                 note_color=muted,
                 fonts=fonts,
+                note_anchor=MSO_ANCHOR.TOP if v1 else MSO_ANCHOR.BOTTOM,
             )
         if footer:
             _add_visual_footer(

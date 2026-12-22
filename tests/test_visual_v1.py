@@ -630,6 +630,33 @@ class VisualRenderTests(VisualV1Case):
         for card in cards:
             self.assertLessEqual((card.top + card.height) / 914400, footer_top + 0.01)
 
+    def test_cards_vertical_flow_renders_rows(self) -> None:
+        self._write(
+            "01-cards.md",
+            "---\n"
+            "type: cards\n"
+            "title: 卡片页\n"
+            "claim: 卡片页的主张\n"
+            "composition_role: evidence\n"
+            "rhythm_role: steady\n"
+            "notes: n\n"
+            "---\n\n"
+            "## 一\n短说明\n\n## 二\n短说明\n",
+        )
+        self.assertFalse(has_errors(self._issues()))
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        shapes = list(prs.slides[0].shapes)
+        cards = [
+            shape
+            for shape in shapes
+            if shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
+            and shape.auto_shape_type == MSO_SHAPE.ROUNDED_RECTANGLE
+        ]
+        self.assertEqual(len(cards), 2)
+        self.assertEqual(len({round(card.left / 914400, 3) for card in cards}), 1)
+        self.assertLess(cards[0].top, cards[1].top)
+
     def test_process_and_two_column_footers_render(self) -> None:
         self._write(
             "01-process.md",
