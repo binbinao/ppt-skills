@@ -45,6 +45,9 @@ SLIDE_TYPES = {
     "table",
     "image",
     "image_text",
+    "image_full",
+    "image_grid",
+    "image_annotate",
     "cards",
     "process",
     "metrics",
@@ -61,6 +64,9 @@ CONTENT_TYPES = {
     "table",
     "image",
     "image_text",
+    "image_full",
+    "image_grid",
+    "image_annotate",
     "cards",
     "process",
     "metrics",
@@ -76,6 +82,8 @@ DEFAULT_THEME: dict[str, Any] = {
         "muted": "#4B5563",
         "accent": "#2563EB",
         "on_accent": "#FFFFFF",
+        "scrim": "#111827",
+        "on_scrim": "#FFFFFF",
         "border": "#E2E8F0",
         "series": ["#2563EB", "#0EA5E9", "#F59E0B", "#10B981", "#8B5CF6"],
     },
@@ -406,6 +414,123 @@ def process_direction(slide: Slide) -> str:
     return str(slide.value("direction", "horizontal") or "horizontal").strip()
 
 
+IMAGE_FITS = {"contain", "cover"}
+IMAGE_FOCUSES = {"center", "top", "bottom", "left", "right"}
+IMAGE_ALIGNS = {"left", "center"}
+
+
+def image_fit_focus(slide: Slide, default_fit: str = "contain") -> tuple[str, str]:
+    """读取图片的 fit 与 focus，缺省 contain 与 center。"""
+    fit = str(slide.value("fit", default_fit) or default_fit).strip()
+    focus = str(slide.value("focus", "center") or "center").strip()
+    if fit not in IMAGE_FITS:
+        raise ValueError("fit 只能是 contain 或 cover")
+    if focus not in IMAGE_FOCUSES:
+        raise ValueError("focus 只能是 center、top、bottom、left 或 right")
+    return fit, focus
+
+
+def image_scrim(slide: Slide) -> float:
+    """读取 image_full 的 scrim 不透明度，缺省 0.65。"""
+    raw = slide.value("scrim", 0.65)
+    if raw is None:
+        return 0.65
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise ValueError("image_full 的 scrim 必须是 0 到 0.85 之间的数值")
+    value = float(raw)
+    if not math.isfinite(value) or not 0.0 <= value <= 0.85:
+        raise ValueError("image_full 的 scrim 必须是 0 到 0.85 之间的数值")
+    return value
+
+
+def image_align(slide: Slide) -> str:
+    """读取 image_full 的文本对齐，缺省 left。"""
+    align = str(slide.value("align", "left") or "left").strip()
+    if align not in IMAGE_ALIGNS:
+        raise ValueError("image_full 的 align 只能是 left 或 center")
+    return align
+
+
+def image_grid_items(slide: Slide) -> list[dict[str, str]]:
+    """读取并校验 image_grid 的 images 列表。"""
+    raw = slide.value("images")
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 6:
+        raise ValueError("image_grid 的 images 需要 2 至 6 项")
+    items: list[dict[str, str]] = []
+    for index, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"image_grid 第 {index} 张图片必须是 mapping")
+        path = item.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError(f"image_grid 第 {index} 张图片需要非空 path")
+        focus = str(item.get("focus", "center") or "center").strip()
+        if focus not in IMAGE_FOCUSES:
+            raise ValueError(f"image_grid 第 {index} 张图片 focus 非法：{focus}")
+        caption = item.get("caption", "")
+        alt = item.get("alt", "")
+        if caption is not None and not isinstance(caption, str):
+            raise ValueError(f"image_grid 第 {index} 张图片 caption 必须是字符串")
+        if alt is not None and not isinstance(alt, str):
+            raise ValueError(f"image_grid 第 {index} 张图片 alt 必须是字符串")
+        items.append(
+            {
+                "path": path.strip(),
+                "caption": (caption or "").strip(),
+                "alt": (alt or "").strip(),
+                "focus": focus,
+            }
+        )
+    return items
+
+
+def image_grid_columns(slide: Slide, items: list[dict[str, str]] | None = None) -> int:
+    """读取 image_grid 列数：缺省 4 张及以内为 2 列，否则 3 列。"""
+    raw = slide.value("columns")
+    if raw is None:
+        count = len(items) if items is not None else len(image_grid_items(slide))
+        return 2 if count <= 4 else 3
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw not in {2, 3}:
+        raise ValueError("image_grid 的 columns 只能是 2 或 3")
+    return raw
+
+
+def image_annotations(slide: Slide) -> list[dict[str, Any]]:
+    """读取并校验 image_annotate 的 annotations 列表。"""
+    raw = slide.value("annotations")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 5:
+        raise ValueError("image_annotate 的 annotations 需要 1 至 5 项")
+    items: list[dict[str, Any]] = []
+    for index, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"image_annotate 第 {index} 个标注必须是 mapping")
+        for axis in ("x", "y"):
+            value = item.get(axis)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"image_annotate 第 {index} 个标注的 {axis} 必须是 0 到 1 之间的数值")
+            number = float(value)
+            if not math.isfinite(number) or not 0.0 <= number <= 1.0:
+                raise ValueError(f"image_annotate 第 {index} 个标注的 {axis} 必须是 0 到 1 之间的数值")
+        text = item.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"image_annotate 第 {index} 个标注需要非空 text")
+        label_raw = item.get("label")
+        if label_raw is None or (isinstance(label_raw, str) and not label_raw.strip()):
+            label = str(index)
+        elif isinstance(label_raw, bool):
+            raise ValueError(f"image_annotate 第 {index} 个标注 label 非法")
+        else:
+            label = str(label_raw).strip()
+        items.append(
+            {
+                "x": float(item["x"]),
+                "y": float(item["y"]),
+                "text": text.strip(),
+                "label": label,
+            }
+        )
+    return items
+
+
 def parse_process_steps(body: str) -> list[tuple[str, str]]:
     """把 process 正文解析为 (步骤标题, 一行说明) 列表。"""
     return [(heading.strip(), note.strip()) for heading, note in parse_sections(body)]
@@ -585,6 +710,8 @@ def _validate_slide(slide: Slide) -> None:
         "two_column",
         "table",
         "image_text",
+        "image_grid",
+        "image_annotate",
         "cards",
         "process",
         "metrics",
@@ -631,9 +758,40 @@ def _validate_slide(slide: Slide) -> None:
     if t == "image":
         if not slide.value("image"):
             raise SlideError(path, "type image 需要 image 字段（相对工作区根的路径）")
+        try:
+            image_fit_focus(slide)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
+    if t == "image_full":
+        if not slide.value("image"):
+            raise SlideError(path, "type image_full 需要 image 字段（相对工作区根的路径）")
+        try:
+            image_fit_focus(slide, default_fit="cover")
+            image_scrim(slide)
+            image_align(slide)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
+    if t == "image_grid":
+        try:
+            items = image_grid_items(slide)
+            image_grid_columns(slide, items)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
+    if t == "image_annotate":
+        if not slide.value("image"):
+            raise SlideError(path, "type image_annotate 需要 image 字段（相对工作区根的路径）")
+        try:
+            image_fit_focus(slide)
+            image_annotations(slide)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
     if t == "image_text":
         if not slide.value("image"):
             raise SlideError(path, "type image_text 需要 image 字段（相对工作区根的路径）")
+        try:
+            image_fit_focus(slide)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
         side = str(slide.value("image_side", "left") or "left").strip()
         if side not in {"left", "right"}:
             raise SlideError(path, "image_side 只能是 left 或 right")

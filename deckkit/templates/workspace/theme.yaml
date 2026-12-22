@@ -17,6 +17,8 @@ colors:
   muted: "#4B5563"
   accent: "#2563EB"
   on_accent: "#FFFFFF"
+  scrim: "#111827"
+  on_scrim: "#FFFFFF"
   series:
     - "#2563EB"
     - "#0EA5E9"
