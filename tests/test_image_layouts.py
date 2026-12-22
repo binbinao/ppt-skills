@@ -101,7 +101,7 @@ class ImageModelTests(WorkspaceCase):
         self.assertEqual(image_grid_columns(slide), 2)
         items = image_grid_items(slide)
         self.assertEqual(len(items), 4)
-        self.assertEqual(items[0]["focus"], "center")
+        self.assertEqual(items[0].focus, "center")
         five = text.rsplit("---\n", 1)[0] + "  - path: assets/5.png\n---\n"
         self.assertEqual(image_grid_columns(self._slide(five)), 3)
         for bad in (
@@ -119,7 +119,7 @@ class ImageModelTests(WorkspaceCase):
         )
         slide = self._slide(base)
         annotations = image_annotations(slide)
-        self.assertEqual([item["label"] for item in annotations], ["1", "2"])
+        self.assertEqual([item.label for item in annotations], ["1", "2"])
         self.assertEqual(image_fit_focus(slide), ("contain", "center"))
         for bad in (
             "---\ntype: image_annotate\ntitle: 标注\nclaim: c\nnotes: n\nimage: assets/a.png\nannotations: []\n---\n",
@@ -175,6 +175,16 @@ class ImageChecksTests(WorkspaceCase):
             "---\ntype: image\ntitle: 图片\nclaim: c\nnotes: n\nimage: assets/small.png\nalt: 图\ncaption: 说明\n---\n"
         )
         self.assertIn("low-resolution-image", self._codes())
+
+    def test_low_resolution_uses_rendered_width_for_portrait_contain(self) -> None:
+        write_empty_credits(self.root)
+        make_png(self.root / "assets" / "portrait.png", (1200, 4000))
+        self._replace_slide(
+            "---\ntype: image\ntitle: 图片\nclaim: c\nnotes: n\n"
+            "image: assets/portrait.png\nalt: 图\ncaption: 说明\n---\n"
+        )
+        issues = self._issues()
+        self.assertNotIn("low-resolution-image", {issue.code for issue in issues})
 
     def test_image_full_grid_annotate_checks(self) -> None:
         make_png(self.root / "assets" / "a.png")

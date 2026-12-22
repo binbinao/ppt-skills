@@ -13,9 +13,11 @@ import yaml
 from PIL import Image
 
 from deckkit import image_supply as supply
+from deckkit.checks import check_workspace, has_errors
 from deckkit.credits import AI_LIMITATIONS, load_credits
 from deckkit.image_cli import image_main
 from deckkit.images import sha256_file
+from deckkit.model import load_workspace
 from tests.helpers import WorkspaceCase
 from tests.test_image_supply import FakeRunner, _client, _response
 
@@ -92,6 +94,11 @@ class ImageCliCase(WorkspaceCase):
         data = yaml.safe_load(deck_path.read_text(encoding="utf-8"))
         data["images"] = config
         deck_path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+    def _replace_slide_text(self, text):
+        for path in (self.root / "slides").glob("*.md"):
+            path.unlink()
+        self.write_slide("01-image.md", text)
 
 
 class SearchCliTests(ImageCliCase):
@@ -718,9 +725,8 @@ class ImportCliTests(ImageCliCase):
             self.assertNotIn("source_url", entry)
             self.assertEqual(entry["width"], 100)
 
-    def test_import_url_manual_defaults_source_url_and_normalizes(self):
-        png = _png(2000, 1000)
-        transport, client = _client(lambda request: _response(body=png, url=request.url))
+    def test_import_rejects_url_sources_without_network(self):
+        transport, client = _client(lambda request: _response(body=_png(20, 20), url=request.url))
         code, out, err = _run(
             [
                 "import",
@@ -733,8 +739,6 @@ class ImportCliTests(ImageCliCase):
                 "A",
                 "--license",
                 "CC0",
-                "--license-url",
-                "https://creativecommons.org/publicdomain/zero/1.0/",
                 "--accessed",
                 "2026-12-22",
                 "--json",
@@ -743,14 +747,44 @@ class ImportCliTests(ImageCliCase):
             env={},
             client=client,
         )
-        self.assertEqual(code, 0, out + err)
-        payload = _json(out)
-        self.assertEqual(payload["asset"], "assets/pic.png")
-        entry = self.credits_entries()[0]
-        self.assertEqual(entry["source_url"], "https://cdn.example.com/assets/pic.png")
-        self.assertEqual(entry["license_url"], "https://creativecommons.org/publicdomain/zero/1.0/")
-        self.assertEqual((entry["width"], entry["height"]), (2000, 1000))
-        self.assertEqual(len(transport.requests), 1)
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(_json(out)["error"]["code"], "invalid-source")
+        self.assertEqual(len(transport.requests), 0)
+        self.assert_no_output_for("assets/pic.png")
+        self.assertEqual(self.credits_entries(), [])
+
+    def test_import_all_rights_reserved_manual_entry_passes_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "manual.png"
+            source.write_bytes(_png(1600, 900))
+            code, out, err = _run(
+                [
+                    "import",
+                    str(source),
+                    "--kind",
+                    "manual",
+                    "--title",
+                    "Manual figure",
+                    "--creator",
+                    "A",
+                    "--license",
+                    "All rights reserved",
+                    "--accessed",
+                    "2026-12-22",
+                    "--notes",
+                    "permission granted by owner",
+                    "--json",
+                ],
+                workspace=self.root,
+                env={},
+            )
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual(self.credits_entries()[0]["license"], "All rights reserved")
+        self._replace_slide_text(
+            "---\ntype: image\ntitle: 图片\nclaim: c\nnotes: n\n"
+            "image: assets/manual.png\nalt: 图\ncaption: 说明\n---\n"
+        )
+        self.assertFalse(has_errors(check_workspace(load_workspace(self.root))))
 
     def test_import_registration_only_does_not_copy_or_normalize(self):
         self.write_deck_images({"max_width": 10})
@@ -859,6 +893,13 @@ class ImportCliTests(ImageCliCase):
                     self.assertFalse(_json(out)["ok"])
             self.assertEqual(self.credits_entries(), [])
 
+            invalid_limitations = list(base)
+            invalid_limitations[invalid_limitations.index("--limitations") + 1] = "AI generated, but no caveats"
+            code, out, _ = _run(invalid_limitations + ["--json"], workspace=self.root, env={})
+            self.assertEqual(code, 2)
+            self.assertEqual(_json(out)["error"]["code"], "missing-credit-field")
+            self.assertEqual(self.credits_entries(), [])
+
             code, out, err = _run(base + ["--output", "assets/ai-import.png", "--json"], workspace=self.root, env={})
             self.assertEqual(code, 0, out + err)
             entry = self.credits_entries()[0]
@@ -897,7 +938,6 @@ class ImportCliTests(ImageCliCase):
                 ["--creator", ""],
                 ["--license", ""],
                 ["--accessed", "2026-02-30"],
-                ["--license", "CC BY-NC-SA 4.0"],
             ]
             for mutation in mutations:
                 args = list(valid)
@@ -958,13 +998,14 @@ class ImportCliTests(ImageCliCase):
             self.assertEqual(overwrite[0], 0)
             self.assertTrue(target.is_file())
 
-            _transport, client = _client(lambda request: _response(body=b"nope"))
+            transport, client = _client(lambda request: _response(body=b"nope"))
             private = list(valid)
             private[1] = "https://127.0.0.1/private.png"
             private += ["--json"]
             code, out, _ = _run(private, workspace=self.root, env={}, client=client)
-            self.assertEqual(code, 1)
-            self.assertEqual(_json(out)["error"]["code"], "unsafe-url")
+            self.assertEqual(code, 2)
+            self.assertEqual(_json(out)["error"]["code"], "invalid-source")
+            self.assertEqual(len(transport.requests), 0)
 
     def test_import_nested_output_and_url_failure_no_partial_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1001,7 +1042,7 @@ class ImportCliTests(ImageCliCase):
                 self.assertEqual(image.format, "JPEG")
                 self.assertEqual(image.size, (64, 32))
 
-            _transport, client = _client(lambda request: _response(404, body=b"missing"))
+            transport, client = _client(lambda request: _response(404, body=b"missing"))
             code, out, _ = _run(
                 [
                     "import",
@@ -1022,8 +1063,9 @@ class ImportCliTests(ImageCliCase):
                 env={},
                 client=client,
             )
-            self.assertEqual(code, 1)
-            self.assertEqual(_json(out)["error"]["code"], "download-failed")
+            self.assertEqual(code, 2)
+            self.assertEqual(_json(out)["error"]["code"], "invalid-source")
+            self.assertEqual(len(transport.requests), 0)
             self.assertFalse((self.root / "assets" / "missing.png").exists())
             self.assertEqual(len(self.credits_entries()), 1)
 

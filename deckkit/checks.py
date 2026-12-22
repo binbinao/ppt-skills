@@ -6,7 +6,7 @@ import math
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .credits import CREDITS_REL, CreditsError, load_credits, validate_manifest
 from .images import SUPPORTED_FORMATS, ImageError, inspect_image, sha256_file
@@ -22,6 +22,7 @@ from .layout import (
     PROCESS_DOT_D,
     PROCESS_DOT_GAP,
     PROCESS_HEADING_GAP,
+    VISUAL_FOOTER_GAP,
     VISUAL_FOOTER_H,
     Geometry,
     annotate_item_height,
@@ -36,8 +37,11 @@ from .layout import (
     fit_metric_value_font,
     geometry_from_theme,
     image_grid_layout,
+    image_placement,
+    image_text_placement,
     metrics_layout,
     process_layout,
+    single_image_layout,
     split_layout,
     visual_footer_height,
     visual_footer_text,
@@ -50,6 +54,7 @@ from .model import (
     Workspace,
     card_columns,
     image_annotations,
+    image_fit_focus,
     image_grid_columns,
     image_grid_items,
     image_text_settings,
@@ -144,7 +149,7 @@ def _check_image_reference(
     workspace: Workspace,
     issues: list[Issue],
     credits: dict[str, dict[str, Any]] | None,
-    displayed_w: float,
+    displayed_width: Callable[[int, int], float],
 ):
     raw_text = str(raw)
     rel = slide.rel_path
@@ -192,8 +197,10 @@ def _check_image_reference(
                         )
                     )
     pixel_w = info.width
+    pixel_h = info.height
     if info.exif_orientation in {5, 6, 7, 8}:
-        pixel_w = info.height
+        pixel_w, pixel_h = info.height, info.width
+    displayed_w = displayed_width(pixel_w, pixel_h)
     required = displayed_w * 96 * 2
     if pixel_w + 1e-6 < required:
         issues.append(
@@ -205,6 +212,31 @@ def _check_image_reference(
             )
         )
     return info
+
+
+def _image_alt_caption(slide: Slide) -> tuple[str, str]:
+    alt = str(slide.value("alt", "") or "").strip()
+    caption = str(slide.value("caption", "") or "")
+    return alt, caption
+
+
+def _image_footer(slide: Slide) -> str:
+    caption = str(slide.value("caption", "") or "")
+    return visual_footer_text(caption, str(slide.value("source", "") or ""))
+
+
+def _check_image_alt_caption(
+    slide: Slide,
+    kind: str,
+    issues: list[Issue],
+    rel: str | None,
+) -> tuple[str, str]:
+    alt, caption = _image_alt_caption(slide)
+    if not alt:
+        issues.append(Issue("warning", "missing-alt", f"{kind} 建议提供 alt 替代文本", rel))
+    if not caption.strip():
+        issues.append(Issue("warning", "missing-caption", f"{kind} 建议提供 caption 图片说明", rel))
+    return alt, caption
 
 
 @dataclass
@@ -510,16 +542,26 @@ def _check_slide(
     if slide.type == "image":
         if slide.title:
             check_title(slide.title, geometry.content_w, title_size, geometry.title_h)
+        footer = _image_footer(slide)
+        footer_h = visual_footer_height(footer)
+        fit, focus = image_fit_focus(slide)
+
+        def image_width(pixel_w: int, pixel_h: int) -> float:
+            placement, _ = single_image_layout(
+                geometry,
+                pixel_w,
+                pixel_h,
+                has_header=bool(slide.title),
+                footer_h=footer_h,
+                fit=fit,
+                focus=focus,
+            )
+            return placement.width
+
         _check_image_reference(
-            slide.value("image"), slide, workspace, issues, credits, geometry.content_w
+            slide.value("image"), slide, workspace, issues, credits, image_width
         )
-        alt = str(slide.value("alt", "") or "").strip()
-        if not alt:
-            issues.append(Issue("warning", "missing-alt", "image 建议提供 alt 替代文本", rel))
-        caption = str(slide.value("caption", "") or "")
-        if not caption.strip():
-            issues.append(Issue("warning", "missing-caption", "image 建议提供 caption 图片说明", rel))
-        footer = visual_footer_text(caption, str(slide.value("source", "") or ""))
+        _check_image_alt_caption(slide, "image", issues, rel)
         check_text("图片说明", footer, geometry.content_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
         return
 
@@ -527,16 +569,23 @@ def _check_slide(
         if slide.title:
             check_title(slide.title, geometry.content_w, title_size, FULL_TITLE_H, line_factor=1.05)
         check_text("claim", slide.claim, geometry.content_w, statement_size, FULL_CLAIM_H, line_factor=1.2)
+
+        def full_width(pixel_w: int, pixel_h: int) -> float:
+            return image_placement(
+                0.0,
+                0.0,
+                geometry.slide_w,
+                geometry.slide_h,
+                pixel_w,
+                pixel_h,
+                fit="cover",
+            ).width
+
         _check_image_reference(
-            slide.value("image"), slide, workspace, issues, credits, geometry.slide_w
+            slide.value("image"), slide, workspace, issues, credits, full_width
         )
-        alt = str(slide.value("alt", "") or "").strip()
-        if not alt:
-            issues.append(Issue("warning", "missing-alt", "image_full 建议提供 alt 替代文本", rel))
-        caption = str(slide.value("caption", "") or "")
-        if not caption.strip():
-            issues.append(Issue("warning", "missing-caption", "image_full 建议提供 caption 图片说明", rel))
-        footer = visual_footer_text(caption, str(slide.value("source", "") or ""))
+        _check_image_alt_caption(slide, "image_full", issues, rel)
+        footer = _image_footer(slide)
         check_text("图片说明", footer, geometry.content_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
         return
 
@@ -552,7 +601,7 @@ def _check_slide(
             len(items),
             columns,
             footer_h,
-            has_captions=any(item["caption"] for item in items),
+            has_captions=any(item.caption for item in items),
         )
         if layout.row_h < 0.6 or layout.image_h < 0.4:
             issues.append(
@@ -563,20 +612,32 @@ def _check_slide(
                     rel,
                 )
             )
-        if not any(item["caption"] for item in items):
+        if not any(item.caption for item in items):
             issues.append(Issue("warning", "missing-caption", "image_grid 建议为图片提供 caption", rel))
+
+        def grid_width(pixel_w: int, pixel_h: int) -> float:
+            return image_placement(
+                0.0,
+                0.0,
+                layout.cell_w,
+                layout.image_h,
+                pixel_w,
+                pixel_h,
+                fit="cover",
+            ).width
+
         for index, item in enumerate(items, start=1):
             _check_image_reference(
-                item["path"], slide, workspace, issues, credits, layout.cell_w
+                item.path, slide, workspace, issues, credits, grid_width
             )
-            if not item["alt"]:
+            if not item.alt:
                 issues.append(
                     Issue("warning", "missing-alt", f"image_grid 第 {index} 张图片建议提供 alt 替代文本", rel)
                 )
-            if item["caption"]:
+            if item.caption:
                 check_text(
                     f"第 {index} 张图片说明",
-                    item["caption"],
+                    item.caption,
                     layout.cell_w,
                     small_size,
                     GRID_CAPTION_H,
@@ -588,22 +649,29 @@ def _check_slide(
     if slide.type == "image_annotate":
         check_title(slide.title, geometry.content_w, title_size, IMAGE_HEADER_TITLE_H, line_factor=1.0)
         check_text("claim", slide.claim, geometry.content_w, subtitle_size, IMAGE_HEADER_CLAIM_H, line_factor=1.15)
-        caption = str(slide.value("caption", "") or "")
-        footer = visual_footer_text(caption, str(slide.value("source", "") or ""))
+        footer = _image_footer(slide)
         footer_h = visual_footer_height(footer)
         layout = annotate_layout(geometry, footer_h)
+        fit, focus = image_fit_focus(slide)
+
+        def annotate_width(pixel_w: int, pixel_h: int) -> float:
+            return image_placement(
+                0.0,
+                0.0,
+                layout.split.first_w,
+                layout.available_h,
+                pixel_w,
+                pixel_h,
+                fit=fit,
+                focus=focus,
+            ).width
+
         _check_image_reference(
-            slide.value("image"), slide, workspace, issues, credits, layout.split.first_w
+            slide.value("image"), slide, workspace, issues, credits, annotate_width
         )
-        alt = str(slide.value("alt", "") or "").strip()
-        if not alt:
-            issues.append(Issue("warning", "missing-alt", "image_annotate 建议提供 alt 替代文本", rel))
-        if not caption.strip():
-            issues.append(
-                Issue("warning", "missing-caption", "image_annotate 建议提供 caption 图片说明", rel)
-            )
+        _check_image_alt_caption(slide, "image_annotate", issues, rel)
         annotations = image_annotations(slide)
-        texts = [item["text"] for item in annotations]
+        texts = [item.text for item in annotations]
         legend_h = annotate_legend_height(texts, layout.text_width, body_size, layout.item_gap)
         too_long = any(estimate_lines(text, layout.text_width, body_size) > 2 for text in texts)
         if too_long or legend_h > layout.available_h + 0.05:
@@ -625,19 +693,34 @@ def _check_slide(
         left_ratio = ratio if side == "left" else 100 - ratio
         split = split_layout(geometry, left_ratio)
         if side == "left":
-            image_w, text_w = split.first_w, split.second_w
+            image_x, image_w = split.first_x, split.first_w
+            text_w = split.second_w
         else:
-            image_w, text_w = split.second_w, split.first_w
+            image_x, image_w = split.second_x, split.second_w
+            text_w = split.first_w
+        footer = _image_footer(slide)
+        caption_h = VISUAL_FOOTER_H if footer else 0.0
+        caption_gap = VISUAL_FOOTER_GAP if footer else 0.0
+        fit, focus = image_fit_focus(slide)
+
+        def image_text_width(pixel_w: int, pixel_h: int) -> float:
+            placement, _ = image_text_placement(
+                geometry,
+                image_x,
+                image_w,
+                pixel_w,
+                pixel_h,
+                caption_h=caption_h,
+                caption_gap=caption_gap,
+                fit=fit,
+                focus=focus,
+            )
+            return placement.width
+
         _check_image_reference(
-            slide.value("image"), slide, workspace, issues, credits, image_w
+            slide.value("image"), slide, workspace, issues, credits, image_text_width
         )
-        alt = str(slide.value("alt", "") or "").strip()
-        if not alt:
-            issues.append(Issue("warning", "missing-alt", "image_text 建议提供 alt 替代文本", rel))
-        caption = str(slide.value("caption", "") or "")
-        if not caption.strip():
-            issues.append(Issue("warning", "missing-caption", "image_text 建议提供 caption 图片说明", rel))
-        footer = visual_footer_text(caption, str(slide.value("source", "") or ""))
+        _check_image_alt_caption(slide, "image_text", issues, rel)
         check_text("图片说明", footer, image_w, small_size, VISUAL_FOOTER_H, line_factor=1.15)
         items = parse_bullets(slide.body)
         cap = 4 if config.max_bullets is None else min(4, config.max_bullets)

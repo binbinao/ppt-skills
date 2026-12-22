@@ -44,6 +44,12 @@ _KIND_REQUIRED = {
     "reuse": (),
 }
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+AI_LIMITATIONS_REQUIREMENT = (
+    "ai-generated 的 limitations 必须至少说明 AI 内容不得作为事实证据，且可能含 artifacts 或错误细节"
+)
+_AI_LIMITATIONS_MIN_CHARS = 12
+_AI_LIMITATIONS_EVIDENCE_KEYWORDS = ("事实证据", "事实依据", "事实", "evidence", "factual", "as fact")
+_AI_LIMITATIONS_ARTIFACT_KEYWORDS = ("artifact", "artefact", "错误细节", "瑕疵", "伪影", "失真")
 _FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _TABLE_HEADER = (
     "| Asset | Kind | Title | Creator | License | Source | Accessed |",
@@ -93,7 +99,8 @@ def _valid_asset_rel(value: Any) -> bool:
     return True
 
 
-def _valid_date(value: Any) -> bool:
+def valid_date(value: Any) -> bool:
+    """校验 YYYY-MM-DD 格式且真实存在的日期。"""
     if not isinstance(value, str) or not _DATE_RE.match(value):
         return False
     try:
@@ -101,6 +108,21 @@ def _valid_date(value: Any) -> bool:
     except ValueError:
         return False
     return True
+
+
+def ai_limitations_problem(value: Any) -> str | None:
+    """返回 ai-generated limitations 不满足 #19 契约的原因，通过时返回 None。"""
+    if not isinstance(value, str) or not value.strip():
+        return AI_LIMITATIONS_REQUIREMENT
+    text = value.strip()
+    if len(text) < _AI_LIMITATIONS_MIN_CHARS:
+        return AI_LIMITATIONS_REQUIREMENT
+    folded = text.casefold()
+    has_evidence = any(keyword in folded for keyword in _AI_LIMITATIONS_EVIDENCE_KEYWORDS)
+    has_artifacts = any(keyword in folded for keyword in _AI_LIMITATIONS_ARTIFACT_KEYWORDS)
+    if not has_evidence or not has_artifacts:
+        return AI_LIMITATIONS_REQUIREMENT
+    return None
 
 
 def validate_entry(entry: dict[str, Any]) -> list[CreditIssue]:
@@ -132,7 +154,7 @@ def validate_entry(entry: dict[str, Any]) -> list[CreditIssue]:
             add("missing-credit-field", f"缺少必填字段 {field}", field)
     if "accessed" not in entry or not _nonempty_str(entry.get("accessed")):
         add("missing-credit-field", "缺少必填字段 accessed", "accessed")
-    elif not _valid_date(entry.get("accessed")):
+    elif not valid_date(entry.get("accessed")):
         add("invalid-credit-date", f"accessed 必须是有效的 YYYY-MM-DD 日期：{entry.get('accessed')}", "accessed")
     if kind_value is not None:
         for field in _KIND_REQUIRED[kind_value]:
@@ -143,6 +165,10 @@ def validate_entry(entry: dict[str, Any]) -> list[CreditIssue]:
             has_details = _nonempty_str(entry.get("details"))
             if not has_source and not has_details:
                 add("missing-credit-field", f"{kind_value} 类型需要 source_url 或 details", "source_url")
+        if kind_value == "ai-generated" and _nonempty_str(entry.get("limitations")):
+            problem = ai_limitations_problem(entry.get("limitations"))
+            if problem is not None:
+                add("missing-credit-field", problem, "limitations")
     return issues
 
 

@@ -172,7 +172,7 @@ notes: 说明每个检查点的输入与输出。
 
 ## 5.1 图片素材：搜索、下载、生成与导入
 
-`deckkit image` 用于把图片放入 `assets/` 并登记 `assets/CREDITS.md`。`deckkit check`、`deckkit build` 与 `deckkit render` 不会导入网络模块或访问网络；只有显式运行 `deckkit image ...` 才会联网。
+`deckkit image` 用于把图片放入 `assets/` 并登记 `assets/CREDITS.md`。`deckkit check`、`deckkit build` 与 `deckkit render` 不会导入网络模块或访问网络；只有显式运行 `deckkit image search`、`fetch`、`generate` 才会联网，`deckkit image import` 只处理本地文件。
 
 ### 命令
 
@@ -186,14 +186,13 @@ deckkit image fetch --provider commons --id 123456 --asset-id city-night --outpu
 # 调用生成 provider 生成图片
 deckkit image generate "雨后的上海街道，电影感光线" --provider inference --aspect-ratio 16:9 --asset-id hero
 
-# 导入本地文件或 HTTPS URL
+# 导入本地文件（仅本地路径；http/https URL 会被拒绝）
 deckkit image import ./draft.png --kind manual --title "草图" --creator "作者" --license "内部资料" --accessed 2026-12-22 --json
-deckkit image import https://example.com/photo.jpg --kind manual --title "照片" --creator "作者" --license "CC BY 4.0" --license-url https://creativecommons.org/licenses/by/4.0/ --accessed 2026-12-22
 ```
 
 各子命令支持 `--json`（机器可读输出）和 `--workspace <目录>`（默认当前目录）；`--json` 可写在子命令任意位置，也可写在 `image` 之后。`search` 的 `--limit` 范围为 1 到 20（默认 10）；`--orientation` 可取 `landscape`、`portrait`、`square`；`--license-type` 取 `commercial`（默认）或 `all`。
 
-`fetch`、`generate` 与 `import` 的输出必须在当前工作区的 `assets/` 下，仅支持 `.png`、`.jpg`、`.jpeg` 后缀；未指定 `--output` 时会按资源 ID 生成默认文件名，或使用 `--asset-id` 生成 `assets/<asset-id>.png`。`--max-width` 控制输出最长边上限（默认 2400，不会放大原图）。所有输出都会应用 EXIF 方向、去除元数据并原子写入。`import` 的本地文件如果已经在 `assets/` 内且未指定其他输出路径，只登记 CREDITS，不复制也不重编码。
+`fetch`、`generate` 与 `import` 的输出必须在当前工作区的 `assets/` 下，仅支持 `.png`、`.jpg`、`.jpeg` 后缀；未指定 `--output` 时会按资源 ID 生成默认文件名，或使用 `--asset-id` 生成 `assets/<asset-id>.png`。`--max-width` 控制输出最长边上限（默认 2400，不会放大原图）。所有输出都会应用 EXIF 方向、去除元数据并原子写入。`import` 仅接受本地文件路径，`http://` 与 `https://` 源会被拒绝且不发起网络请求；本地文件如果已经在 `assets/` 内且未指定其他输出路径，只登记 CREDITS，不复制也不重编码。
 
 ### 配置
 
@@ -210,7 +209,7 @@ images:
   user_agent: deckkit/0.1.0 (https://github.com/binbinao/ppt-skills)
 ```
 
-`--provider`、`--model` 与 `--max-width` 命令行参数优先于配置。`timeout_sec` 用于生成请求超时，`max_download_mb` 用于限制联网下载大小。
+`--provider`、`--model` 与 `--max-width` 命令行参数优先于配置。`timeout_sec` 是生成总超时（默认 300 秒），包含 OpenAI URL 响应的图片下载时间；`max_download_mb` 用于限制联网下载大小。
 
 凭据只从环境变量读取，不会写入 `deck.yaml`、`CREDITS.md`、JSON 输出或错误日志：
 
@@ -226,15 +225,15 @@ images:
 
 ### 许可与 CREDITS.md
 
-`assets/CREDITS.md` 使用 YAML frontmatter 保存结构化记录（`credit_schema: 1` 与 `assets` 列表），并附带 Markdown 总览表，便于评审与人工核对。`fetch` 与 `generate` 会自动 upsert 条目；`--overwrite` 覆盖同名图片时也会更新对应条目。`fetch` 会拒绝不允许商业使用或衍生作品的许可；`import` 同样执行许可校验，并且 `--kind manual` / `reuse` 必须提供 `--source-url` 或 `--notes` 说明来源，`--kind ai-generated` 必须提供 `--provider`、`--model`、`--prompt`、`--limitations` 与 `--license-url`。手工登记的 `--accessed` 必须是 `YYYY-MM-DD`；自动命令和未指定的 AI 生成导入使用当天日期。
+`assets/CREDITS.md` 使用 YAML frontmatter 保存结构化记录（`credit_schema: 1` 与 `assets` 列表），并附带 Markdown 总览表，便于评审与人工核对。`fetch` 与 `generate` 会自动 upsert 条目；`--overwrite` 覆盖同名图片时也会更新对应条目。`fetch` 会拒绝不允许商业使用或衍生作品的许可（搜索/下载阶段）；`import` 不执行 `license_allowed` 过滤，手工条目可显式登记 `User-provided`、`All rights reserved` 等许可。`--kind manual` / `reuse` 必须提供 `--source-url` 或 `--notes` 说明来源，`--kind ai-generated` 必须提供 `--provider`、`--model`、`--prompt`、`--limitations` 与 `--license-url`；`limitations` 必须非空并说明 AI 内容不得作为事实证据且可能含 artifacts 或错误细节，缺失或含义不足报 `missing-credit-field`。手工登记的 `--accessed` 必须是 `YYYY-MM-DD`；自动命令和未指定的 AI 生成导入使用当天日期。
 
 ### 安全与退出码
 
 联网命令只允许有效 HTTPS 公开地址，拒绝 localhost、内网、回环、链路本地、保留地址与解析到非公开地址的域名；重定向最多 5 次且每次重新校验目标与跨域剥离敏感请求头；超过下载上限、超时或 HTTP 错误都会失败且不会留下半成品或错误 CREDITS 条目。
 
 - `0`：成功。
-- `1`：运行时失败，例如网络或 provider 错误、下载失败、图片损坏、输出已存在、CREDITS 文件无效。
-- `2`：命令行或配置错误，例如参数非法、缺少环境变量凭据、本地源文件不存在。
+- `1`：运行时失败，例如网络或 provider 错误、下载失败、图片损坏、输出已存在、CREDITS 文件无效、生成超时。
+- `2`：命令行或配置错误，例如参数非法、缺少环境变量凭据、`import` 传入 URL、本地源文件不存在、缺少必填字段或 `limitations` 不合规。
 
 `--json` 失败时输出 `{"ok": false, "error": {"code": "...", "message": "..."}}`；非 JSON 模式的失败信息写到 stderr。
 

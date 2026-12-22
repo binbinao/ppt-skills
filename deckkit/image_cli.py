@@ -8,7 +8,6 @@ import json
 import os
 import re
 import sys
-import urllib.parse
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -18,8 +17,10 @@ from .credits import (
     AI_LIMITATIONS,
     CREDITS_REL,
     CreditsError,
+    ai_limitations_problem,
     load_credits,
     upsert_credit,
+    valid_date,
     validate_entry,
 )
 from .images import (
@@ -34,7 +35,6 @@ from .model import DeckError, load_workspace
 
 ASSET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _OUTPUT_SUFFIXES = {".png", ".jpg", ".jpeg"}
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class ImageArgumentParser(argparse.ArgumentParser):
@@ -87,9 +87,9 @@ def build_image_parser() -> argparse.ArgumentParser:
     _add_image_output_args(generate)
     generate.add_argument("--asset-id", dest="asset_id", default=None, help="资源 ID（小写字母数字与 . _ -）")
 
-    import_p = sub.add_parser("import", help="导入本地或 URL 图片并登记 CREDITS")
+    import_p = sub.add_parser("import", help="导入本地图片并登记 CREDITS")
     _add_common(import_p)
-    import_p.add_argument("source", help="本地文件路径或 HTTPS URL")
+    import_p.add_argument("source", help="本地文件路径")
     import_p.add_argument("--output", default=None, help="输出文件（必须位于工作区 assets/ 下）")
     import_p.add_argument("--kind", default=None, choices=("manual", "reuse", "ai-generated"), help="来源类型")
     import_p.add_argument("--title", default=None, help="标题")
@@ -182,8 +182,29 @@ def _max_width(args: argparse.Namespace, configured: int) -> int:
     return value
 
 
-def _preload_credits(workspace_root: Path) -> None:
-    load_credits(workspace_root)
+def _prepare_output_target(
+    workspace_root: Path,
+    *,
+    asset_id_arg: str | None,
+    output: str | None,
+    computed_asset_id: str,
+    overwrite: bool,
+) -> tuple[Path, str, str]:
+    if asset_id_arg is not None:
+        asset_id = _validate_asset_id(asset_id_arg)
+    else:
+        asset_id = computed_asset_id
+        if not ASSET_ID_RE.match(asset_id):
+            raise supply.UsageError("invalid-asset-id", f"无法生成合法 asset-id：{asset_id}")
+    if output is not None:
+        target, asset_rel = _resolve_asset_target(workspace_root, output)
+        if asset_id_arg is None:
+            asset_id = _default_asset_id_from_target(target)
+    else:
+        target, asset_rel = _resolve_asset_target(workspace_root, f"assets/{asset_id}.png")
+    if target.exists() and not overwrite:
+        raise supply.SupplyError("output-exists", f"输出文件已存在：{asset_rel}（使用 --overwrite 覆盖）", 1)
+    return target, asset_rel, asset_id
 
 
 def _emit_success(
@@ -200,16 +221,6 @@ def _emit_success(
 
 def _today() -> str:
     return date.today().isoformat()
-
-
-def _valid_date_text(value: str) -> bool:
-    if not isinstance(value, str) or not _DATE_RE.match(value):
-        return False
-    try:
-        date.fromisoformat(value)
-    except ValueError:
-        return False
-    return True
 
 
 def _run_search(args: argparse.Namespace, *, json_mode: bool, env: Mapping[str, str], client) -> int:
@@ -302,23 +313,14 @@ def _run_fetch(args: argparse.Namespace, *, json_mode: bool, env: Mapping[str, s
     if not args.provider_id or not str(args.provider_id).strip():
         raise supply.UsageError("missing-id", "fetch 需要 --id PROVIDER_ID")
     max_width = _max_width(args, config.max_width)
-    if args.asset_id is not None:
-        asset_id = _validate_asset_id(args.asset_id)
-        if args.output is not None:
-            target, asset_rel = _resolve_asset_target(workspace.root, args.output)
-        else:
-            target, asset_rel = _resolve_asset_target(workspace.root, f"assets/{asset_id}.png")
-    elif args.output is not None:
-        target, asset_rel = _resolve_asset_target(workspace.root, args.output)
-        asset_id = _default_asset_id_from_target(target)
-    else:
-        asset_id = _slugify(f"{provider}-{args.provider_id}")
-        if not ASSET_ID_RE.match(asset_id):
-            raise supply.UsageError("invalid-asset-id", f"无法生成合法 asset-id：{asset_id}")
-        target, asset_rel = _resolve_asset_target(workspace.root, f"assets/{asset_id}.png")
-    if target.exists() and not args.overwrite:
-        raise supply.SupplyError("output-exists", f"输出文件已存在：{asset_rel}（使用 --overwrite 覆盖）", 1)
-    _preload_credits(workspace.root)
+    target, asset_rel, asset_id = _prepare_output_target(
+        workspace.root,
+        asset_id_arg=args.asset_id,
+        output=args.output,
+        computed_asset_id=_slugify(f"{provider}-{args.provider_id}"),
+        overwrite=args.overwrite,
+    )
+    load_credits(workspace.root)
     warnings: list[str] = []
     if provider == "openverse":
         env_map = os.environ if env is None else env
@@ -408,20 +410,16 @@ def _run_generate(
         raise supply.UsageError("invalid-model", "model 不能为空")
     model = str(args.model).strip() if args.model is not None else config.generation_model
     max_width = _max_width(args, config.max_width)
-    if args.asset_id is not None:
-        asset_id = _validate_asset_id(args.asset_id)
-    else:
-        asset_key = f"{provider}:{model or ''}:{args.aspect_ratio or ''}:{prompt}".encode("utf-8")
-        asset_id = _slugify(f"ai-{provider}-{hashlib.sha256(asset_key).hexdigest()[:8]}")
-    if args.output is not None:
-        target, asset_rel = _resolve_asset_target(workspace.root, args.output)
-        if args.asset_id is None:
-            asset_id = _default_asset_id_from_target(target)
-    else:
-        target, asset_rel = _resolve_asset_target(workspace.root, f"assets/{asset_id}.png")
-    if target.exists() and not args.overwrite:
-        raise supply.SupplyError("output-exists", f"输出文件已存在：{asset_rel}（使用 --overwrite 覆盖）", 1)
-    _preload_credits(workspace.root)
+    asset_key = f"{provider}:{model or ''}:{args.aspect_ratio or ''}:{prompt}".encode("utf-8")
+    computed_asset_id = _slugify(f"ai-{provider}-{hashlib.sha256(asset_key).hexdigest()[:8]}")
+    target, asset_rel, asset_id = _prepare_output_target(
+        workspace.root,
+        asset_id_arg=args.asset_id,
+        output=args.output,
+        computed_asset_id=computed_asset_id,
+        overwrite=args.overwrite,
+    )
+    load_credits(workspace.root)
 
     result = supply.generate_image(
         provider,
@@ -481,31 +479,16 @@ def _require_text(value: Any, field: str) -> str:
     return value.strip()
 
 
-def _default_import_target(
-    workspace_root: Path,
-    *,
-    source_path: Path | None,
-    is_url: bool,
-    source_raw: str,
-) -> tuple[Path, str]:
+def _default_import_target(workspace_root: Path, *, source_path: Path) -> tuple[Path, str]:
     assets_dir = (workspace_root / "assets").resolve()
-    if source_path is not None and source_path.is_file():
+    if source_path.is_file():
         try:
             source_path.relative_to(assets_dir)
             return source_path, source_path.relative_to(workspace_root).as_posix()
         except ValueError:
             pass
-    if source_path is not None:
-        stem = source_path.stem
-        suffix = source_path.suffix.lower() if source_path.suffix.lower() in _OUTPUT_SUFFIXES else ".png"
-    elif is_url:
-        parsed = urllib.parse.urlsplit(source_raw)
-        name = Path(urllib.parse.unquote(parsed.path)).name
-        stem = Path(name).stem if name else "imported-asset"
-        suffix = Path(name).suffix.lower() if Path(name).suffix.lower() in _OUTPUT_SUFFIXES else ".png"
-    else:
-        stem = "imported-asset"
-        suffix = ".png"
+    stem = source_path.stem
+    suffix = source_path.suffix.lower() if source_path.suffix.lower() in _OUTPUT_SUFFIXES else ".png"
     slug = _slugify(stem)
     target = (assets_dir / f"{slug}{suffix}").resolve()
     return target, target.relative_to(workspace_root).as_posix()
@@ -515,8 +498,6 @@ def _run_import(
     args: argparse.Namespace,
     *,
     json_mode: bool,
-    env: Mapping[str, str],
-    client,
 ) -> int:
     workspace = load_workspace(args.workspace)
     workspace_root = workspace.root.resolve()
@@ -531,7 +512,7 @@ def _run_import(
     accessed = args.accessed.strip() if isinstance(args.accessed, str) else None
     if accessed is not None and not accessed:
         accessed = None
-    if accessed is not None and not _valid_date_text(accessed):
+    if accessed is not None and not valid_date(accessed):
         raise supply.UsageError("invalid-date", "accessed 必须是有效的 YYYY-MM-DD 日期")
     if kind in ("manual", "reuse") and accessed is None:
         raise supply.UsageError("missing-field", f"{kind} 需要 --accessed YYYY-MM-DD")
@@ -540,13 +521,14 @@ def _run_import(
         args.source_url.strip() if isinstance(args.source_url, str) and args.source_url.strip() else None
     )
     license_url = args.license_url.strip() if isinstance(args.license_url, str) and args.license_url.strip() else None
-    if not supply.license_allowed(license_name, license_url or ""):
-        raise supply.UsageError("license-not-allowed", f"拒绝 NC/ND 或不可用许可：{license_name}")
     if kind == "ai-generated":
         provider = _require_text(args.provider, "--provider")
         model = _require_text(args.model, "--model")
         prompt = _require_text(args.prompt, "--prompt")
         limitations = _require_text(args.limitations, "--limitations")
+        problem = ai_limitations_problem(limitations)
+        if problem is not None:
+            raise supply.UsageError("missing-credit-field", problem)
         if not license_url:
             raise supply.UsageError("missing-field", "ai-generated 需要 --license-url")
         if accessed is None:
@@ -558,57 +540,38 @@ def _run_import(
         limitations = args.limitations.strip() if isinstance(args.limitations, str) and args.limitations.strip() else None
 
     source_raw = str(args.source)
-    is_url = bool(re.match(r"^https?://", source_raw, re.IGNORECASE))
-    source_path: Path | None = None
-    if is_url:
-        if source_url_arg is None:
-            source_url_arg = source_raw
-    else:
-        candidate = Path(source_raw)
-        if not candidate.is_absolute():
-            candidate = workspace_root / candidate
-        source_path = candidate.resolve()
-        if not source_path.exists() or not source_path.is_file():
-            raise supply.UsageError("source-not-found", f"源文件不存在：{source_raw}")
+    if re.match(r"^https?://", source_raw, re.IGNORECASE):
+        raise supply.UsageError(
+            "invalid-source",
+            "import 只接受本地文件，不支持 URL 下载；网络图片请使用 search、fetch 或 generate",
+        )
+    candidate = Path(source_raw)
+    if not candidate.is_absolute():
+        candidate = workspace_root / candidate
+    source_path = candidate.resolve()
+    if not source_path.exists() or not source_path.is_file():
+        raise supply.UsageError("source-not-found", f"源文件不存在：{source_raw}")
     if kind in ("manual", "reuse") and not source_url_arg and not notes:
         raise supply.UsageError("missing-field", f"{kind} 需要 --source-url 或 --notes")
 
     if args.output is not None:
         target, asset_rel = _resolve_asset_target(workspace_root, args.output)
     else:
-        target, asset_rel = _default_import_target(
-            workspace_root,
-            source_path=source_path,
-            is_url=is_url,
-            source_raw=source_raw,
-        )
+        target, asset_rel = _default_import_target(workspace_root, source_path=source_path)
         target, asset_rel = _resolve_asset_target(workspace_root, asset_rel)
-    registration_only = source_path is not None and source_path == target
+    registration_only = source_path == target
     if not registration_only and target.exists() and not args.overwrite:
         raise supply.SupplyError("output-exists", f"输出文件已存在：{asset_rel}（使用 --overwrite 覆盖）", 1)
-    _preload_credits(workspace_root)
+    load_credits(workspace_root)
 
     if registration_only:
-        assert source_path is not None
         info = validate_image(source_path, allowed_formats=SUPPORTED_FORMATS)
         width, height = info.width, info.height
         if info.exif_orientation in {5, 6, 7, 8}:
             width, height = height, width
         sha256 = sha256_file(source_path)
     else:
-        if is_url:
-            data = supply.download_image(
-                source_raw,
-                user_agent=config.user_agent,
-                client=client,
-                max_bytes=config.max_download_mb * 1024 * 1024,
-                timeout=30.0,
-                env=env,
-            )
-            normalized = normalize_image(data, target, max_width=max_width)
-        else:
-            assert source_path is not None
-            normalized = normalize_image(source_path, target, max_width=max_width)
+        normalized = normalize_image(source_path, target, max_width=max_width)
         width, height, sha256 = normalized.width, normalized.height, normalized.sha256
 
     entry: dict[str, Any] = {
@@ -686,7 +649,7 @@ def image_main(
                 which=which,
             )
         if args.command == "import":
-            return _run_import(args, json_mode=json_mode, env=env_map, client=client)
+            return _run_import(args, json_mode=json_mode)
         raise supply.UsageError("usage-error", f"未知命令：{args.command}")
     except supply.UsageError as exc:
         return _emit_error(json_mode, exc.code, exc.message, 2, env_map)

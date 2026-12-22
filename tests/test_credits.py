@@ -140,6 +140,39 @@ class CreditsValidationTests(unittest.TestCase):
         reuse = dict(manual, kind="reuse")
         self.assertEqual(validate_entry(reuse), [])
 
+    def test_ai_limitations_must_state_evidence_and_artifact_cautions(self):
+        entry = {
+            "asset": "assets/ai.png",
+            "kind": "ai-generated",
+            "title": "AI",
+            "creator": "x",
+            "license": "Terms",
+            "license_url": "https://example.com/terms",
+            "accessed": "2026-12-22",
+            "provider": "openai",
+            "model": "gpt-image",
+            "prompt": "prompt",
+            "limitations": AI_LIMITATIONS,
+        }
+        self.assertEqual(validate_entry(entry), [])
+        for bad in (
+            "AI generated",
+            "very short",
+            "不得作为事实证据但描述过短",
+            "AI artifacts and distortions only",
+            "AI generated; may contain artifacts and errors",
+            "AI 生成，可能含 artifacts/错误细节",
+            "不得作为事实证据",
+        ):
+            with self.subTest(limitations=bad):
+                issues = validate_entry(dict(entry, limitations=bad))
+                self.assertEqual(
+                    [(issue.code, issue.field) for issue in issues],
+                    [("missing-credit-field", "limitations")],
+                )
+        english = "AI generated; not factual evidence; may contain artifacts and visual errors"
+        self.assertEqual(validate_entry(dict(entry, limitations=english)), [])
+
     def test_validate_manifest_structure_and_duplicates(self):
         manifest = {"credit_schema": CREDIT_SCHEMA, "assets": [_web_entry()]}
         self.assertEqual(validate_manifest(manifest), [])
