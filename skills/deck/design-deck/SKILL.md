@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 流程
 
-1. **读取上下文。** 先调用 Skill 工具并指定 `deck-design`，获取系统层设计词汇与标准。然后阅读 `BRIEF.md`、`GLOSSARY.md`、当前 `DESIGN.md`、`theme.yaml`、`.scratch/<slug>/spec.md`、相关 ADR、现有 `assets/` 与 `assets/CREDITS.md`。确认 spec 是否存在；不存在时说明缺口并建议先运行 `/to-deck-spec`。检查 spec 的 Slide Plan 是否已有设计列：遗留 spec 缺少设计列时，在不改写既有内容列的前提下补建 `版式`、`视觉载体`、`构图与层级`、`素材/图表规格`、`留白与节奏` 五列，旧列保持原样。如果 spec 中有缺证据、缺 claim 或叙事结构不清的内容页，先向用户说明；需要重新访谈时建议回到 `/grill-with-brief`，不要自行补写 claim。
+1. **读取上下文。** 先调用 Skill 工具并指定 `deck-design`，获取系统层设计词汇与标准；再阅读同目录的 [REFERENCES.md](REFERENCES.md)，确认本 deck 适用的范本锚点、视觉载体与留白判据。然后阅读 `BRIEF.md`、`GLOSSARY.md`、当前 `DESIGN.md`、`theme.yaml`、`.scratch/<slug>/spec.md`、相关 ADR、现有 `assets/` 与 `assets/CREDITS.md`。确认 spec 是否存在；不存在时说明缺口并建议先运行 `/to-deck-spec`。检查 spec 的 Slide Plan 是否已有设计列：遗留 spec 缺少设计列时，在不改写既有内容列的前提下补建 `版式`、`视觉载体`、`构图与层级`、`素材/图表规格`、`留白与节奏` 五列，旧列保持原样。如果 spec 中有缺证据、缺 claim 或叙事结构不清的内容页，先向用户说明；需要重新访谈时建议回到 `/grill-with-brief`，不要自行补写 claim。
 
 2. **产生 deck 级视觉方向变体。** 根据 brief、品牌约束、受众与内容类型提出 2 到 3 个差异明显的视觉方向，为每个方向命名并说明它为什么适合这份 deck。变体必须同时在以下维度上拉开差异：
 
@@ -28,12 +28,12 @@ disable-model-invocation: true
 4. **推导逐页设计。** 读取 spec 的 Slide Plan，为每一页填写五列：
 
    - `版式`：写一行构图描述，例如“左图右文 45:55，标题在顶部，右侧三点说明”；现有 layout primitive 无法表达时写成 `待新增:<name>（<构图描述>）`，并说明这是待实现的版式缺口。可用的图片版式为 `image`、`image_text`、`image_full`、`image_grid`、`image_annotate`；未知构图仍写 `待新增:<name>`，不得凭空假设 renderer 支持。
-   - `视觉载体`：取 `图表`、`表格`、`图片`、`数字`、`图示`、`对比`；仅 `title`、`section`、`closing` 允许写 `纯文字`。每个内容页必须选择一个非纯文字载体，并让载体匹配 claim 的证据形态；可对应的 slide 类型包括 `chart`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`big_number`、`metrics`、`process`、`cards`、`two_column` 等。
+   - `视觉载体`：取 `图表`、`表格`、`图片`、`数字`、`图示`、`对比`；仅 `title`、`section`、`closing` 允许写 `纯文字`。每个内容页必须选择一个非纯文字载体，并让载体匹配 claim 的证据形态；可对应的 slide 类型包括 `chart`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`big_number`、`metrics`、`process`、`cards`、`two_column` 等。claim 证据密集时选择更密集的载体（指标、表格、图表、流程或卡片），不要用大片空白或缩小字号替代证据。
    - `构图与层级`：写清主视觉区、标题区、支撑信息与阅读顺序，说明听众先看什么、什么支撑 claim、强调点在哪里。
    - `素材/图表规格`：写清需要的图表类型、字段与口径、图片或数据规格；没有额外素材时写 `无`。图片页必须写清主题、横竖方向或比例、最低分辨率（显示尺寸 2 倍）、风格、裁剪焦点、标注点、获取方式（`search`、`AI`、`manual`、`reuse`）与 AI 限制；先读取现有 `assets/` 与 `assets/CREDITS.md`，避免重复获取；不得把 AI 图片当成事实证据。这里写设计意图即可，不要求在 spec 中填写 `image_role`、`composition_role`、`rhythm_role` 等机器角色名。
-   - `留白与节奏`：只能取 `紧凑`、`标准`、`舒展`，结合页面信息密度与相邻页的节奏填写。
+   - `留白与节奏`：只能取 `紧凑`、`标准`、`舒展`，结合页面信息密度与相邻页的节奏填写。同时写明该页的留白意图：留白用于分组、强调、转折还是呼吸；低密度页或 quiet 页必须写明叙事理由（强调、转折、回顾或情绪节拍），不能以空白凑页数。
 
-   设计必须服务于已确认的 claim 与叙事结构。不要改写 claim、叙事弧线或 spec 的叙事章节，也不要为了视觉补造证据。发现缺内容、缺证据或现有版式无法承载时，标记缺口，向用户说明原因，并建议由用户补充内容或回到 `/grill-with-brief`。重跑时先读取已有 `DESIGN.md`、`theme.yaml` 与 spec 设计列，只补缺失或 `待设计` 的行；覆盖任何已有设计值前，先告诉用户要改什么并取得确认。如果 `slides/` 已有页面文件，完成写入后提示用户运行 `deckkit render` 并目检 PNG，确认现有页面与更新后的设计一致；不要在本阶段直接修改 slide 文件。
+   设计必须服务于已确认的 claim 与叙事结构。每个内容页的 `视觉载体`、`素材/图表规格`、`留白与节奏` 与 `证据` 列都要写出具体证据与留白意图，证据对象与来源要成对出现。不要改写 claim、叙事弧线或 spec 的叙事章节，也不要为了视觉补造证据。反模式守卫：不得用任意空白或极小字号把页面“填满”；claim 证据丰富时必须选择更密集的载体，而不是只放一个短块在大面板里。低密度页必须写明强调、转折、回顾或情绪节拍的理由，并在 `DESIGN.md` 记录 quiet 页面策略。发现缺内容、缺证据或现有版式无法承载时，标记缺口，向用户说明原因，并建议由用户补充内容或回到 `/grill-with-brief`。重跑时先读取已有 `DESIGN.md`、`theme.yaml` 与 spec 设计列，只补缺失或 `待设计` 的行；覆盖任何已有设计值前，先告诉用户要改什么并取得确认。如果 `slides/` 已有页面文件，完成写入后提示用户运行 `deckkit render` 并目检 PNG，确认现有页面与更新后的设计一致；不要在本阶段直接修改 slide 文件。
 
 5. **一次性确认并写入 spec。** 把完整的逐页设计摘要一次性呈现给用户确认，至少包含页号、类型、版式、视觉载体、关键构图、素材或图表规格与留白节奏。用户提出修改时先修改并再次确认，确认后再写入 `.scratch/<slug>/spec.md` 的 Slide Plan 设计列。写入时保持列顺序固定为 `页 | 标题 | Claim | 类型 | 版式 | 视觉载体 | 构图与层级 | 素材/图表规格 | 留白与节奏 | 证据 | Notes 要点 | 分钟`，只更新设计列，不重写其他列；遗留 spec 补建设计列后也按此顺序排列。写入后自检：内容页五列都已填写且不是 `待设计`；视觉载体合法；`留白与节奏` 合法；`素材/图表规格` 用 `无` 而不是留空；所有 `待新增` 版式已列出；没有修改 claim 与叙事结构。
 
@@ -43,7 +43,8 @@ disable-model-invocation: true
 
 - 用户已选定 2 到 3 个方向之一，或明确给出并确认修订方向。
 - `DESIGN.md` 与 `theme.yaml` 已反映选定方向，`theme.yaml` 含完整 `visual` v1 控制面，`DESIGN.md` 已记录素材风格边界、明暗与噪声一致性预期以及角色语义与选用理由，难撤回例外有 ADR。
-- spec 的 Slide Plan 每一页五列设计字段完整，内容页的视觉载体不是纯文字。
+- spec 的 Slide Plan 每一页五列设计字段完整，内容页的视觉载体不是纯文字；每个内容页的 `视觉载体`、`素材/图表规格`、`留白与节奏` 与 `证据` 列写明具体证据与留白意图，低密度页写明叙事理由。
 - 图片页的 `素材/图表规格` 已写清来源方式、比例、分辨率、裁剪焦点、标注点与 AI 限制，且已检查现有 `assets/` 与 `assets/CREDITS.md`。
 - 未写 `assets/manifest.yaml`、`assets/CREDITS.md` 或 slide 文件；角色定义与版式硬约束相容，设计意图可在后续由 `/claim-first` 选择现有角色。
+- 未用任意空白、极小字号或装饰性素材替代证据；证据密集页选择了匹配的密集载体。
 - 未修改已确认的 claim、叙事弧线与 spec 叙事结构；缺口已明确交给用户或 `/grill-with-brief`。

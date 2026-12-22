@@ -29,6 +29,7 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - **Speaker notes**：这页口播的要点，帮助讲者把 claim 讲清楚。
 - **可检查的验收标准**：来自 ticket 与 spec。
 - **足够的信息密度**：正文要给出具体机制、指标、场景、案例或对比，而不是几个短句组成的提纲；留白用于层次，不用大片空白掩盖内容不足。
+- **来源与证据配对**：图表、表格、指标与数据型结论带 `source`、单位与 `caption`；图片带 `alt`、`caption` 与 `source`。证据与 claim 同屏，来源读者可读。
 
 检查通过 public seam 验证行为，而不是靠肉眼把所有细节看一遍：
 
@@ -40,7 +41,7 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 
 - **Red before green.** 先写 slide 文件与它的 claim，覆盖 `slides/<NN>-<slug>.md`，然后运行 `deckkit check` 与 `deckkit render`。Red 可能是命令失败（缺 notes、溢出、placeholder），也可能是渲染图显示这一页没有讲清楚 claim（信息不足、层级错误、证据缺失）。
 - **One slice at a time.** 一次只处理一个 ticket、一张 slide、一个 seams。不要先把所有页的文字写完再统一做视觉。
-- **Green.** 只做足够让这一页满足 claim 与验收标准的修改。内容装不下时，拆页、删冗余、把细节移到 notes 或附录，不要靠把字号压到 `min_font_pt` 以下，也不要把溢出藏进 notes。
+- **Green.** 只做足够让这一页满足 claim 与验收标准的修改。内容装不下时，拆页、删冗余、把细节移到 notes 或附录，不要靠把字号压到 `min_font_pt` 以下，也不要把溢出藏进 notes。进入 green 前做密度自检：页面是否有具体证据对象与来源，是否没有因内容不足留下大片空白，是否由设计意图而非缩字或堆空白达到当前密度。
 - **验证.** 每次修改后重跑 `deckkit check`，重渲染受影响的页面并再次目检。检查结果必须是命令实际输出，不能凭推理声称通过。
 - **Refactoring 不属于 red-green 循环.** 更大的版式调整、design token 变化与全 deck 视觉统一放到 `/deck-review` 之后的修改轮次。
 
@@ -67,11 +68,14 @@ description: 用 claim-first 的 red-green 循环构建单张 slide：先写 cla
 - **只修检查不修页面.** 修改 theme 让溢出消失，却没有解决内容过多这个根因。
 - **Outline Deck.** 正文页只列几个短句要点，没有机制、指标、场景或例子，读起来像大纲。应补齐实质内容，或改用表格、图表、双栏并合并页面。
 - **Empty Page.** 用 section、statement 或空洞口号页面凑页数与时长，造成大面积空白。删除无信息量的页面，把时间留给有证据与对比的内容。
+- **缩字填版.** 为了把内容装进版式或让页面看起来更满而缩小字号、行距或间距，甚至压到 `min_font_pt` 以下或关闭溢出检查。应拆页、合并或改用更高密度载体。
+- **巨型空面板.** 在固定高度的面板（如 `metrics`、`two_column`、`process`）里只放单个短块，周围留下大面积未使用区域。补实质证据、改用匹配载体，或把该页标为有叙事理由的 quiet 页。
+- **无来源证据页.** 图表、表格、指标或数据型结论没有 `source`、单位或 `caption`，或图片缺少 `alt`、`caption`、`source`。补齐来源与读者可读说明，再进入 green。
 
 ## 完成标准
 
 - `deckkit check` 退出码为 0，或所有 warning 已解释并接受。
 - `deckkit render` 生成当前页 PNG，agent 已实际查看并确认无明显视觉缺陷。
-- 页面满足 ticket 的 claim、证据与 notes 要求。
+- 页面满足 ticket 的 claim、证据与 notes 要求；证据对象与来源成对出现，页面密度符合设计意图，不存在靠缩字或大片空白掩盖的空版。
 - v1 workspace 中角色声明完整且合法，slide 未使用禁止视觉字段；图片 `alt`、`caption`、`source`、manifest `style`/`focus` 与 CREDITS 记录齐全。
 - 如果发现新的事实、术语或不可逆决策，按 `/narrative-modeling` 更新 `GLOSSARY.md` 或 ADR。
