@@ -21,6 +21,7 @@ from .layout import (
     IMAGE_HEADER_CLAIM_H,
     IMAGE_HEADER_TITLE_H,
     IMAGE_TEXT_IMAGE_H,
+    METRICS_BLOCK_GAP,
     PROCESS_DOT_D,
     PROCESS_DOT_GAP,
     PROCESS_HEADING_GAP,
@@ -887,6 +888,23 @@ def _check_slide(
         else:
             check_text(label, footer, width, small, VISUAL_FOOTER_H if slot_h is None else slot_h, line_factor=1.15)
 
+    def warn_underfilled(fill: float) -> None:
+        threshold = config.min_content_fill_ratio
+        if threshold is None or fill >= threshold:
+            return
+        issues.append(
+            Issue(
+                "warning",
+                "underfilled-layout",
+                f"{slide.type} 估算内容填充率 {fill * 100:.0f}%，低于 min_content_fill_ratio={threshold:g}（{threshold * 100:.0f}%）：补充证据细节或改用更密集的版式",
+                rel,
+            )
+        )
+
+    def check_source(source: str) -> None:
+        if not source.strip():
+            issues.append(Issue("warning", "missing-source", f"{slide.type} 建议提供 source 来源", rel))
+
     def check_title(
         text: str,
         width: float,
@@ -986,7 +1004,7 @@ def _check_slide(
     subtitle_size = float(sizes["subtitle"])
     label_size = float(sizes["label"])
     small_size = float(sizes["small"])
-    metric_size = float(sizes["metric"])
+    metric_size = float(sizes.get("metric", sizes["section"]))
 
     def check_normal_claim(width: float | None = None) -> None:
         if v1 and geometry.claim_h > 0:
@@ -1045,10 +1063,10 @@ def _check_slide(
     if slide.type == "chart":
         check_title(slide.title, geometry.content_w, title_size, geometry.title_h)
         check_normal_claim()
-        footer = visual_footer_text(
-            str(slide.value("caption", "") or ""),
-            str(slide.value("source", "") or ""),
-        )
+        caption = str(slide.value("caption", "") or "")
+        source = str(slide.value("source", "") or "")
+        check_source(source)
+        footer = visual_footer_text(caption, source)
         check_footer("视觉说明", footer, geometry.content_w)
         return
 
@@ -1515,6 +1533,9 @@ def _check_slide(
         footer_h = footer_reservation(footer, geometry.content_w) if footer else 0.0
         layout = process_layout(geometry, len(steps), direction, footer_h=footer_h)
         process_note_size = max(body_size - 2, config.min_font_pt)
+        max_needed = 0.0
+        max_line_fill = 0.0
+        valid_steps = 0
         for index, (heading, note) in enumerate(steps):
             heading = heading.strip()
             note = note.strip()
@@ -1546,14 +1567,27 @@ def _check_slide(
                         rel,
                     )
                 )
+            max_needed = max(max_needed, needed)
+            heading_capacity = layout.text_w * 72.0 / subtitle_size if subtitle_size > 0 else 0.0
+            note_capacity = layout.text_w * 72.0 / process_note_size if process_note_size > 0 else 0.0
+            line_fill = max(
+                char_units(heading) / heading_capacity if heading_capacity > 0 else 0.0,
+                char_units(note) / note_capacity if note_capacity > 0 else 0.0,
+            )
+            max_line_fill = max(max_line_fill, min(line_fill, 1.0))
+            valid_steps += 1
+        if valid_steps:
+            vertical_fill = (
+                min(max_needed / layout.available_h, 1.0) if layout.available_h > 0 else 0.0
+            )
+            warn_underfilled(min(vertical_fill, max_line_fill))
         return
 
     if slide.type == "metrics":
         items = parse_metrics_items(slide.body)
         caption = str(slide.value("caption", "") or "")
         source = str(slide.value("source", "") or "")
-        if not source.strip():
-            issues.append(Issue("warning", "missing-source", "metrics 建议提供 source 来源", rel))
+        check_source(source)
         footer = visual_footer_text(caption, source)
         check_footer("视觉说明", footer, geometry.content_w)
         if not 2 <= len(items) <= 4:
@@ -1567,8 +1601,18 @@ def _check_slide(
             )
             return
         layout = metrics_layout(geometry, len(items), footer_reservation(footer, geometry.content_w))
+        max_content_h = 0.0
         for value, label, note in items:
-            _, overflow = fit_metric_value_font(value, layout.inner_w, section_size, config.min_font_pt)
+            label_h = estimate_paragraph_height(label, layout.inner_w, body_size, line_factor=1.15)
+            content_h = layout.value_h + METRICS_BLOCK_GAP + label_h
+            if note:
+                note_h = estimate_paragraph_height(note, layout.inner_w, small_size, line_factor=1.15)
+                content_h += METRICS_BLOCK_GAP + note_h
+            max_content_h = max(max_content_h, content_h)
+        fill = min(max_content_h / layout.block_h, 1.0) if layout.block_h > 0 else 0.0
+        warn_underfilled(fill)
+        for value, label, note in items:
+            _, overflow = fit_metric_value_font(value, layout.inner_w, metric_size, config.min_font_pt)
             if overflow:
                 issues.append(
                     Issue(
@@ -1623,6 +1667,8 @@ def _check_slide(
             split = split_layout(geometry, ratio)
             widths = [split.first_w, split.second_w]
         all_items: list[tuple[int, str]] = []
+        max_estimated = 0.0
+        fill_available = 0.0
         for index, (heading, body) in enumerate(sections):
             col_w = widths[min(index, len(widths) - 1)]
             if variant == "panel":
@@ -1637,6 +1683,8 @@ def _check_slide(
             items = parse_bullets(body)
             all_items.extend(items)
             estimated = estimate_bullets_height(items, body_w, column_size)
+            max_estimated = max(max_estimated, estimated)
+            fill_available = available
             if estimated > available + 0.05:
                 issues.append(
                     Issue(
@@ -1646,11 +1694,17 @@ def _check_slide(
                         rel,
                     )
                 )
+        if sections:
+            fill = max_estimated / fill_available if fill_available > 0 else 0.0
+            warn_underfilled(fill)
         check_bullet_count(all_items)
         check_short_bullets(all_items)
 
     elif slide.type == "table":
         rows = parse_table(slide.body)
+        caption = str(slide.value("caption", "") or "")
+        source = str(slide.value("source", "") or "")
+        check_source(source)
         if config.max_table_rows is not None and len(rows) > config.max_table_rows:
             issues.append(
                 Issue(
@@ -1673,10 +1727,7 @@ def _check_slide(
                         )
                     )
                     break
-        footer = visual_footer_text(
-            str(slide.value("caption", "") or ""),
-            str(slide.value("source", "") or ""),
-        )
+        footer = visual_footer_text(caption, source)
         check_footer("视觉说明", footer, geometry.content_w)
         available_h = geometry.content_h - footer_reservation(footer, geometry.content_w)
         table_layout = estimate_table_layout(rows, geometry.content_w, table_font_size(theme), available_h)

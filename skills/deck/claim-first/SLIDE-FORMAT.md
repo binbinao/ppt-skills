@@ -269,7 +269,7 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 - 3 天 | 交付周期 | 从初稿到可交付
 ```
 
-`metrics` 每行写 `- 数值 | 标签 | 可选说明`，需要 2 到 4 项。数值超过 12 字符给 `metric-too-long` warning，最小字号下仍放不下报 `text-overflow` error。
+`metrics` 每行写 `- 数值 | 标签 | 可选说明`，需要 2 到 4 项。数值字号取 `sizes.metric`，缺省回退 `sizes.section`；指标卡片内数值块顶部对齐，说明块锚定在面板底部。数值超过 12 字符给 `metric-too-long` warning，最小字号下仍放不下报 `text-overflow` error。
 
 ## Visual v1 视觉契约
 
@@ -450,7 +450,7 @@ v1 严格检查的 error 码按阶段分为：
 - 图片与 manifest：`invalid-manifest`、`unknown-manifest-field`、`missing-manifest-style`、`invalid-manifest-style`、`invalid-manifest-focus`、`missing-manifest`、`missing-manifest-entry`、`unknown-manifest-key`、`style-not-allowed`、`missing-alt`、`missing-caption`、`missing-source`、`invalid-source`、`grid-source-mismatch`。
 - 版面与渲染：`claim-overflow`、`text-overflow`、`title-overflow`、`image-contrast`、`missing-image`、`parse-error`。
 
-v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报一次）、`grid-incomplete-row`、`weight-mismatch`、`rhythm-weight-conflict`、`image-page-ratio`、`consecutive-image-pages`、`consecutive-peak-pages`、`consecutive-text-pages`、`low-density-ratio`、`metric-too-long`、`missing-credit` 等。v1 下旧检查中的 `missing-alt`、`missing-caption`、`missing-source` 对图片页升级为 error；其他旧版式检查继续保留。
+v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报一次）、`grid-incomplete-row`、`weight-mismatch`、`rhythm-weight-conflict`、`image-page-ratio`、`consecutive-image-pages`、`consecutive-peak-pages`、`consecutive-text-pages`、`low-density-ratio`、`metric-too-long`、`missing-credit`、`underfilled-layout`、`missing-source`（`chart`、`table`、`metrics` 缺少 `source`）等。`underfilled-layout` 在 `metrics`、`two_column`、`process` 的估算内容填充率低于 `checks.min_content_fill_ratio` 时给出提示，建议补充证据细节或改用更密集的载体，不适用于 `title`、`section`、`closing`、`statement`、`quote`、`big_number`。v1 下旧检查中的 `missing-alt`、`missing-caption`、`missing-source` 对图片页升级为 error；其他旧版式检查继续保留。
 
 ## 工作区配置
 
@@ -474,8 +474,9 @@ v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报�
 | `checks.max_consecutive_text_pages` | `2` | 连续纯文字内容页（`bullets`、`two_column`）上限，超过报 `consecutive-text-pages` warning |
 | `checks.min_visual_page_ratio` | `0.4` | 内容页（除 `title`、`section`、`closing`）不少于 4 页时，硬视觉载体页（`chart`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`）占比下限，低于报 `visual-page-ratio` warning |
 | `checks.min_bullet_chars` | `12` | `bullets` 与 `two_column` 单个要点宽度估算下限，短于报 `short-bullet` warning |
+| `checks.min_content_fill_ratio` | `0.5`（visual v1 新主题）；旧格式主题默认关闭 | `metrics`、`two_column`、`process` 估算内容填充率低于阈值时报 `underfilled-layout` warning；显式 `false` 或 `null` 关闭 |
 
-`checks` 下的字段缺省使用默认值；没有 `layout` 区块的旧格式主题默认不启用四项节奏检查（`max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`），显式配置时按配置生效。显式写 `false` 或 `null` 关闭该项，写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。`min_font_pt` 写在顶层或 `checks` 下均可。
+`checks` 下的字段缺省使用默认值；没有 `layout` 区块的旧格式主题默认不启用五项节奏与密度检查（`max_low_density_ratio`、`max_consecutive_text_pages`、`min_visual_page_ratio`、`min_bullet_chars`、`min_content_fill_ratio`），显式配置时按配置生效。显式写 `false` 或 `null` 关闭该项，写数字覆盖阈值（计数项为正整数，比例项为 0 到 1 的数字）。`min_font_pt` 写在顶层或 `checks` 下均可。
 
 ### `theme.yaml`
 
@@ -506,7 +507,8 @@ v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报�
 - `bullets` 或 `two_column` 的要点宽度估算短于 `checks.min_bullet_chars` 报 `short-bullet` warning
 - `two_column` 的 `ratio` 必须位于 `30:70` 到 `70:30` 且合计 100，`variant` 只能是 `plain` 或 `panel`；非法值报解析错误
 - `process` 步骤数不在 2 到 5、空步骤报 error；步骤说明估算超过 2 行报 `step-note-long` warning
-- `metrics` 指标数不在 2 到 4 报 `metric-count` error；缺少 `source` 报 `missing-source` warning；指标值超过 12 字符报 `metric-too-long` warning
+- `metrics` 指标数不在 2 到 4 报 `metric-count` error；缺少 `source` 报 `missing-source` warning；指标值按 `sizes.metric`（缺省回退 `sizes.section`）缩放，超过 12 字符报 `metric-too-long` warning
+- `chart`、`table`、`metrics` 缺少 `source` 报 `missing-source` warning；`metrics`、`two_column`、`process` 估算内容填充率低于 `checks.min_content_fill_ratio` 报 `underfilled-layout` warning，提示补充证据细节或改用更密集的载体
 - `image_text` 缺少 `alt` 给出 `missing-alt` warning；`image_side` 非法或 `image_ratio` 超出 35 到 55 报解析错误
 - `image`、`image_text`、`image_full`、`image_grid`、`image_annotate` 缺少显式 `alt` 报 `missing-alt` warning；缺少 `caption` 报 `missing-caption` warning；`fit`、`focus`、`scrim`、`align`、`columns`、图片数量、标注数量与坐标非法报解析错误
 - 被引用图片不存在报 `missing-image` error；无法识别、损坏或格式不是 PNG/JPEG 报 `invalid-image` error；像素宽度低于实际渲染显示宽度 2 倍（按共享版式计算，96 DPI）报 `low-resolution-image` warning
