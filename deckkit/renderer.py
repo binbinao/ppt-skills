@@ -21,30 +21,61 @@ from pptx.util import Inches, Pt
 from .layout import (
     CARD_ACCENT_H,
     CARD_HEADING_GAP,
+    FULL_CLAIM_H,
+    FULL_TITLE_H,
+    GRID_CAPTION_GAP,
+    GRID_CAPTION_H,
+    IMAGE_HEADER_CLAIM_H,
+    IMAGE_HEADER_CLAIM_TOP,
+    IMAGE_HEADER_TITLE_H,
     IMAGE_TEXT_IMAGE_H,
+    METRICS_ACCENT_W,
     PROCESS_CONNECTOR_PT,
     PROCESS_DOT_D,
     PROCESS_DOT_GAP,
     PROCESS_HEADING_GAP,
-    Geometry,
     VISUAL_FOOTER_GAP,
+    VISUAL_FOOTER_H,
+    Geometry,
+    ImagePlacement,
     TableLayout,
+    annotate_item_height,
+    annotate_layout,
+    annotate_legend_tops,
+    annotate_marker_top,
     card_grid_layout,
+    card_row_layout,
     estimate_paragraph_height,
     estimate_table_layout,
     fit_metric_value_font,
+    full_bleed_claim_top,
+    full_bleed_footer_top,
+    full_bleed_layout,
+    full_bleed_title_top,
     geometry_from_theme,
+    image_grid_layout,
+    image_placement,
+    image_text_placement,
+    metric_note_size,
     metrics_layout,
     process_layout,
+    single_image_layout,
     split_layout,
     visual_footer_height,
     visual_footer_text,
+    visual_footer_text_height,
 )
 from .model import (
     ChartData,
     Slide,
     Workspace,
     card_columns,
+    image_align,
+    image_annotations,
+    image_fit_focus,
+    image_grid_columns,
+    image_grid_items,
+    image_scrim,
     image_text_settings,
     is_bullet_body,
     load_slides,
@@ -57,6 +88,22 @@ from .model import (
     process_direction,
     table_font_size,
     two_column_settings,
+)
+from .visual import (
+    asset_key,
+    claim_slot_height,
+    density_factor,
+    get_composition_role,
+    get_image_role,
+    grid_columns_for_density,
+    grid_item_caption,
+    grid_sources_mode,
+    image_text_ratio,
+    is_visual_v1,
+    load_asset_manifest,
+    manifest_focus,
+    slide_geometry,
+    two_column_ratio,
 )
 
 
@@ -180,6 +227,8 @@ def _add_card(
     height: float,
     geometry: Geometry,
     workspace: Workspace,
+    *,
+    row: bool = False,
 ):
     colors = workspace.theme["colors"]
     shape = slide.shapes.add_shape(
@@ -204,9 +253,20 @@ def _add_card(
         shape.adjustments[0] = min(0.5, geometry.card_radius / max(min(width, height), 0.01))
     except Exception:
         pass
-    line_w = max(width - 2 * geometry.card_radius, 0.0)
-    if line_w > 0:
-        _add_rect(slide, left + geometry.card_radius, top, line_w, CARD_ACCENT_H, _rgb(colors["accent"]))
+    if row:
+        inset = min(geometry.card_radius, max(height / 4, 0.0))
+        _add_rect(
+            slide,
+            left,
+            top + inset,
+            METRICS_ACCENT_W,
+            max(height - 2 * inset, 0.05),
+            _rgb(colors["accent"]),
+        )
+    else:
+        line_w = max(width - 2 * geometry.card_radius, 0.0)
+        if line_w > 0:
+            _add_rect(slide, left + geometry.card_radius, top, line_w, CARD_ACCENT_H, _rgb(colors["accent"]))
     return shape
 
 
@@ -317,6 +377,7 @@ def _add_metric_block(
     label_color: RGBColor,
     note_color: RGBColor,
     fonts: dict[str, Any],
+    note_anchor: MSO_ANCHOR = MSO_ANCHOR.BOTTOM,
 ) -> None:
     _add_text(
         slide,
@@ -354,6 +415,7 @@ def _add_metric_block(
             font_name=fonts["body"],
             size=note_size,
             color=note_color,
+            anchor=note_anchor,
         )
 
 
@@ -365,18 +427,20 @@ def _add_table(
     top: float,
     layout: TableLayout,
     workspace: Workspace,
+    *,
+    content_aware: bool = False,
 ):
     theme = workspace.theme
     colors = theme["colors"]
     fonts = theme["fonts"]
     font_size = table_font_size(theme)
-    total_width = layout.col_width * len(rows[0])
+    total_width = sum(layout.col_widths)
     shape = slide.shapes.add_table(
         len(rows), len(rows[0]), Inches(left), Inches(top), Inches(total_width), Inches(layout.total_height)
     )
     table = shape.table
-    for col in table.columns:
-        col.width = Inches(layout.col_width)
+    for col, width in zip(table.columns, layout.col_widths):
+        col.width = Inches(width)
     alignments_map = {
         "left": PP_ALIGN.LEFT,
         "center": PP_ALIGN.CENTER,
@@ -387,7 +451,8 @@ def _add_table(
         for c, value in enumerate(row):
             cell = table.cell(r, c)
             cell.margin_left = cell.margin_right = Inches(0.08)
-            cell.margin_top = cell.margin_bottom = Inches(0.04)
+            vertical_margin = 0.08 if content_aware else 0.04
+            cell.margin_top = cell.margin_bottom = Inches(vertical_margin)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             cell.fill.solid()
             if r == 0:
@@ -496,8 +561,108 @@ def _add_chart(slide, data: Slide, left: float, top: float, width: float, height
     return graphic
 
 
-def _add_visual_footer(slide, footer: str, top: float, geometry: Geometry, workspace: Workspace) -> None:
-    if not footer.strip():
+def _add_scrim(slide, left: float, top: float, width: float, height: float, color: RGBColor, opacity: float):
+    shape = _add_rect(slide, left, top, width, height, color)
+    if opacity < 1.0:
+        solid = shape._element.spPr.find(qn("a:solidFill"))
+        if solid is not None:
+            srgb = solid.find(qn("a:srgbClr"))
+            if srgb is not None:
+                alpha = etree.SubElement(srgb, qn("a:alpha"))
+                alpha.set("val", str(int(round(opacity * 100000))))
+    return shape
+
+
+def _add_marker(slide, left: float, top: float, size: float, label: str, color: RGBColor, text_color: RGBColor, font_name: str, size_pt: float):
+    shape = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(left), Inches(top), Inches(size), Inches(size))
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = color
+    shape.line.fill.background()
+    try:
+        shape.shadow.inherit = False
+    except Exception:
+        pass
+    frame = shape.text_frame
+    frame.word_wrap = False
+    frame.margin_left = frame.margin_right = 0
+    frame.margin_top = frame.margin_bottom = 0
+    frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    paragraph = frame.paragraphs[0]
+    paragraph.alignment = PP_ALIGN.CENTER
+    run = paragraph.add_run()
+    run.text = label
+    _set_font(run, font_name, size_pt, text_color, bold=True)
+    return shape
+
+
+def _add_picture(
+    slide,
+    path: Path,
+    placement: ImagePlacement,
+    *,
+    alt: str,
+    border: RGBColor | None = None,
+):
+    picture = slide.shapes.add_picture(
+        str(path),
+        Inches(placement.left),
+        Inches(placement.top),
+        Inches(placement.width),
+        Inches(placement.height),
+    )
+    if placement.crop_left:
+        picture.crop_left = placement.crop_left
+    if placement.crop_top:
+        picture.crop_top = placement.crop_top
+    if placement.crop_right:
+        picture.crop_right = placement.crop_right
+    if placement.crop_bottom:
+        picture.crop_bottom = placement.crop_bottom
+    if border is not None:
+        picture.line.color.rgb = border
+        picture.line.width = Pt(0.75)
+    if alt.strip():
+        picture._element.nvPicPr.cNvPr.set("descr", alt.strip())
+    return picture
+
+
+def _add_image_header(slide, data: Slide, geometry: Geometry, workspace: Workspace) -> None:
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    v1 = is_visual_v1(theme)
+    _add_rect(slide, geometry.margin_x, 0.4, 0.6, 0.06, _rgb(colors["accent"]))
+    _add_text(
+        slide,
+        geometry.margin_x,
+        geometry.title_top,
+        geometry.content_w,
+        geometry.title_h if v1 else IMAGE_HEADER_TITLE_H,
+        data.title,
+        font_name=fonts["heading"],
+        size=float(sizes["title"]),
+        color=_rgb(colors["text"]),
+        bold=True,
+        anchor=MSO_ANCHOR.BOTTOM if v1 else None,
+        line_spacing=1.0,
+    )
+    _add_text(
+        slide,
+        geometry.margin_x,
+        geometry.claim_top if v1 else IMAGE_HEADER_CLAIM_TOP,
+        geometry.content_w,
+        geometry.claim_h if v1 else IMAGE_HEADER_CLAIM_H,
+        data.claim,
+        font_name=fonts["body"],
+        size=float(sizes["subtitle"]),
+        color=_rgb(colors["muted"]),
+        line_spacing=1.15,
+    )
+
+
+def _add_claim_slot(slide, claim: str, geometry: Geometry, workspace: Workspace) -> None:
+    if not is_visual_v1(workspace.theme) or not claim.strip() or geometry.claim_h <= 0:
         return
     theme = workspace.theme
     colors = theme["colors"]
@@ -506,18 +671,56 @@ def _add_visual_footer(slide, footer: str, top: float, geometry: Geometry, works
     _add_text(
         slide,
         geometry.margin_x,
-        top,
+        geometry.claim_top,
         geometry.content_w,
-        0.42,
+        geometry.claim_h,
+        claim,
+        font_name=fonts["body"],
+        size=float(sizes["subtitle"]),
+        color=_rgb(colors["muted"]),
+        line_spacing=1.15,
+    )
+
+
+def _add_visual_footer(
+    slide,
+    footer: str,
+    top: float,
+    geometry: Geometry,
+    workspace: Workspace,
+    *,
+    left: float | None = None,
+    width: float | None = None,
+    height: float | None = None,
+) -> None:
+    if not footer.strip():
+        return
+    theme = workspace.theme
+    colors = theme["colors"]
+    fonts = theme["fonts"]
+    sizes = theme["sizes"]
+    _add_text(
+        slide,
+        geometry.margin_x if left is None else left,
+        top,
+        geometry.content_w if width is None else width,
+        VISUAL_FOOTER_H if height is None else height,
         footer,
         font_name=fonts["body"],
         size=float(sizes["small"]),
         color=_rgb(colors["muted"]),
         align=PP_ALIGN.CENTER,
+        line_spacing=1.15,
     )
 
 
-def _add_header(slide, title: str, geometry: Geometry, workspace: Workspace) -> None:
+def _add_header(
+    slide,
+    title: str,
+    geometry: Geometry,
+    workspace: Workspace,
+    claim: str = "",
+) -> None:
     theme = workspace.theme
     colors = theme["colors"]
     fonts = theme["fonts"]
@@ -537,6 +740,8 @@ def _add_header(slide, title: str, geometry: Geometry, workspace: Workspace) -> 
         anchor=MSO_ANCHOR.BOTTOM,
         line_spacing=1.05,
     )
+    if is_visual_v1(theme):
+        _add_claim_slot(slide, claim, geometry, workspace)
 
 
 def _add_footer(slide, index: int, total: int, geometry: Geometry, workspace: Workspace) -> None:
@@ -585,6 +790,42 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
     fill.fore_color.rgb = _rgb(colors["background"])
 
     kind = data.type
+    v1 = is_visual_v1(theme)
+    composition = get_composition_role(theme, data.value("composition_role")) if v1 else None
+    image_role = get_image_role(theme, data.value("image_role")) if v1 else None
+    manifest_entries = load_asset_manifest(workspace.root)[0] if v1 else None
+    if v1:
+        geometry = slide_geometry(geometry, kind, composition, sizes)
+
+    def v1_fit(default: str = "contain") -> str:
+        if image_role is not None:
+            return str(image_role.get("fit", default))
+        return default
+
+    def v1_focus(raw_image: str) -> str:
+        return manifest_focus(workspace.root, manifest_entries, raw_image, default="center")
+
+    def v1_border() -> RGBColor | None:
+        if image_role is not None and image_role.get("frame") == "border":
+            return _rgb(colors["border"])
+        return None
+
+    def footer_h_for(footer: str, width: float) -> float:
+        if v1:
+            return visual_footer_height(
+                footer,
+                width=width,
+                font_pt=float(sizes["small"]),
+                line_factor=1.15,
+            )
+        return visual_footer_height(footer)
+
+    def footer_text_for(footer: str, width: float) -> float:
+        if v1:
+            return visual_footer_text_height(
+                footer, width, float(sizes["small"]), line_factor=1.15
+            )
+        return VISUAL_FOOTER_H
     if kind == "title":
         _add_rect(slide, 0, 0, 0.18, geometry.slide_h, accent)
         _add_text(
@@ -658,7 +899,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "bullets":
-        _add_header(slide, data.title, geometry, workspace)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
         _add_bullets(
             slide,
             geometry.margin_x,
@@ -706,21 +947,22 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "big_number":
-        _add_header(slide, data.title or str(data.value("label")), geometry, workspace)
+        _add_header(slide, data.title or str(data.value("label")), geometry, workspace, claim=data.claim)
+        shift = geometry.content_top - 1.95 if v1 else 0.0
         _add_metric_block(
             slide,
             geometry.margin_x,
             geometry.content_w,
             value=str(data.value("value")),
-            value_top=1.9,
+            value_top=1.9 + shift,
             value_h=1.7,
             value_size=float(sizes["metric"]),
             label=str(data.value("label") or data.title),
-            label_top=3.75,
+            label_top=3.75 + shift,
             label_h=0.9,
             label_size=float(sizes["label"]),
             note=data.body,
-            note_top=4.8,
+            note_top=4.8 + shift,
             note_h=1.4,
             note_size=float(sizes["body"]),
             value_color=accent,
@@ -762,9 +1004,21 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "two_column":
-        _add_header(slide, data.title, geometry, workspace)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
         sections = parse_sections(data.body)
-        ratio, variant = two_column_settings(data)
+        if v1:
+            ratio, _ratio_error = two_column_ratio(composition)
+            if ratio is None:
+                ratio = 50.0
+            variant = str((composition or {}).get("surface", "plain"))
+        else:
+            ratio, variant = two_column_settings(data)
+        footer = visual_footer_text(
+            str(data.value("caption", "") or ""),
+            str(data.value("source", "") or ""),
+        ) if v1 else ""
+        footer_h = footer_h_for(footer, geometry.content_w) if footer else 0.0
+        available_h = max(geometry.content_h - footer_h, 0.5)
         if ratio == 50.0 and variant == "plain":
             columns = [
                 (
@@ -779,11 +1033,11 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         for i, (heading, body) in enumerate(sections):
             x, col_w = columns[i]
             if variant == "panel":
-                _add_card(slide, x, geometry.content_top, col_w, geometry.content_h, geometry, workspace)
+                _add_card(slide, x, geometry.content_top, col_w, available_h, geometry, workspace)
                 inner_x = x + geometry.card_padding
                 inner_top = geometry.content_top + geometry.card_padding
                 inner_w = max(col_w - 2 * geometry.card_padding, 0.1)
-                inner_h = max(geometry.content_h - 2 * geometry.card_padding, 0.1)
+                inner_h = max(available_h - 2 * geometry.card_padding, 0.1)
                 _add_text(
                     slide,
                     inner_x,
@@ -826,25 +1080,49 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                     x,
                     geometry.content_top + 0.65,
                     col_w,
-                    geometry.content_h - 0.65,
+                    available_h - 0.65,
                     parse_bullets(body),
                     font_name=fonts["body"],
                     size=float(sizes["column"]),
                     color=text_color,
                     min_font_pt=workspace.config.min_font_pt,
                 )
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top + available_h + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
+            )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "table":
-        _add_header(slide, data.title, geometry, workspace)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
         rows, alignments = parse_table_with_alignment(data.body)
         footer = visual_footer_text(
             str(data.value("caption", "") or ""),
             str(data.value("source", "") or ""),
         )
-        available_h = geometry.content_h - visual_footer_height(footer)
-        table_layout = estimate_table_layout(rows, geometry.content_w, table_font_size(workspace.theme), available_h)
-        _add_table(slide, rows, alignments, geometry.margin_x, geometry.content_top, table_layout, workspace)
+        available_h = geometry.content_h - footer_h_for(footer, geometry.content_w)
+        table_layout = estimate_table_layout(
+            rows,
+            geometry.content_w,
+            table_font_size(workspace.theme),
+            available_h,
+            content_aware=v1,
+        )
+        _add_table(
+            slide,
+            rows,
+            alignments,
+            geometry.margin_x,
+            geometry.content_top,
+            table_layout,
+            workspace,
+            content_aware=v1,
+        )
         if footer:
             _add_visual_footer(
                 slide,
@@ -852,55 +1130,398 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 geometry.content_top + table_layout.total_height + VISUAL_FOOTER_GAP,
                 geometry,
                 workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "image":
         if data.title:
-            _add_header(slide, data.title, geometry, workspace)
+            _add_header(slide, data.title, geometry, workspace, claim=data.claim)
+        elif v1:
+            _add_claim_slot(slide, data.claim, geometry, workspace)
         image_path = Path(str(data.value("image")))
         if not image_path.is_absolute():
             image_path = workspace.root / image_path
         with Image.open(image_path) as image:
             pixel_w, pixel_h = image.size
         caption = str(data.value("caption", "") or "")
-        avail_top = geometry.content_top if data.title else 0.7
-        avail_h = (geometry.footer_y - 0.2) - avail_top
-        caption_block_h = 0.42 if caption else 0.0
-        gap = 0.16 if caption else 0.0
-        max_h = max(avail_h - caption_block_h - gap, 0.5)
-        scale = min(geometry.content_w / pixel_w, max_h / pixel_h)
-        width = pixel_w * scale
-        height = pixel_h * scale
-        group_h = height + gap + caption_block_h
-        group_top = avail_top + max((avail_h - group_h) / 2, 0.0)
-        left = geometry.margin_x + (geometry.content_w - width) / 2
-        picture = slide.shapes.add_picture(str(image_path), Inches(left), Inches(group_top), Inches(width), Inches(height))
+        footer = visual_footer_text(caption, str(data.value("source", "") or ""))
+        raw_image = str(data.value("image") or "")
+        if v1:
+            fit = v1_fit("contain")
+            focus = v1_focus(raw_image)
+        else:
+            fit, focus = image_fit_focus(data)
+        placement, footer_top = single_image_layout(
+            geometry,
+            pixel_w,
+            pixel_h,
+            has_header=bool(data.title),
+            footer_h=footer_h_for(footer, geometry.content_w),
+            fit=fit,
+            focus=focus,
+        )
         alt = str(data.value("alt", "") or caption).strip()
-        if alt:
-            picture._element.nvPicPr.cNvPr.set("descr", alt)
-        if caption:
+        _add_picture(slide, image_path, placement, alt=alt, border=v1_border() if v1 else None)
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                footer_top,
+                geometry,
+                workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "image_full":
+        image_path = Path(str(data.value("image")))
+        if not image_path.is_absolute():
+            image_path = workspace.root / image_path
+        with Image.open(image_path) as image:
+            pixel_w, pixel_h = image.size
+        raw_image = str(data.value("image") or "")
+        caption = str(data.value("caption", "") or "")
+        source_text = str(data.value("source", "") or "")
+        alt = str(data.value("alt", "") or caption).strip()
+        on_scrim = _rgb(colors["on_scrim"])
+        if v1:
+            focus = v1_focus(raw_image)
+            placement = image_placement(
+                0,
+                0,
+                geometry.slide_w,
+                geometry.slide_h,
+                pixel_w,
+                pixel_h,
+                fit="cover",
+                focus=focus,
+            )
+            _add_picture(slide, image_path, placement, alt=alt)
+            overlay = (image_role or {}).get("overlay") or {}
+            opacity = float(overlay.get("opacity", 0.0))
+            if opacity > 0:
+                _add_scrim(
+                    slide,
+                    0,
+                    0,
+                    geometry.slide_w,
+                    geometry.slide_h,
+                    _rgb(colors["scrim"]),
+                    opacity,
+                )
+            focal_side = str((composition or {}).get("focal_side", "left"))
+            if focal_side not in {"left", "right", "center"}:
+                focal_side = "left"
+            full_claim_h = claim_slot_height(float(sizes["subtitle"]), lines=2, line_factor=1.15)
+            layout = full_bleed_layout(
+                geometry,
+                focal_side=focal_side,
+                title=data.title,
+                claim=data.claim,
+                caption=caption,
+                source=source_text,
+                title_pt=float(sizes["title"]),
+                claim_pt=float(sizes["subtitle"]),
+                small_pt=float(sizes["small"]),
+                claim_h=full_claim_h,
+                title_max_lines=2,
+                claim_max_lines=2,
+            )
+            align_enum = PP_ALIGN.CENTER if focal_side == "center" else PP_ALIGN.LEFT
+            if layout.title is not None:
+                _add_text(
+                    slide,
+                    layout.title.x,
+                    layout.title.y,
+                    layout.title.w,
+                    layout.title.h,
+                    data.title,
+                    font_name=fonts["heading"],
+                    size=float(sizes["title"]),
+                    color=on_scrim,
+                    bold=True,
+                    align=align_enum,
+                    line_spacing=1.05,
+                )
+            _add_text(
+                slide,
+                layout.claim.x,
+                layout.claim.y,
+                layout.claim.w,
+                layout.claim.h,
+                data.claim,
+                font_name=fonts["body"],
+                size=float(sizes["subtitle"]),
+                color=on_scrim,
+                bold=True,
+                align=align_enum,
+                line_spacing=1.15,
+            )
+            if layout.footer is not None:
+                _add_text(
+                    slide,
+                    layout.footer.x,
+                    layout.footer.y,
+                    layout.footer.w,
+                    layout.footer.h,
+                    layout.footer_text,
+                    font_name=fonts["body"],
+                    size=float(sizes["small"]),
+                    color=on_scrim,
+                    align=align_enum,
+                    line_spacing=1.15,
+                )
+            return
+
+        focus = image_fit_focus(data, default_fit="cover")[1]
+        placement = image_placement(
+            0,
+            0,
+            geometry.slide_w,
+            geometry.slide_h,
+            pixel_w,
+            pixel_h,
+            fit="cover",
+            focus=focus,
+        )
+        _add_picture(slide, image_path, placement, alt=alt)
+        opacity = image_scrim(data)
+        if opacity > 0:
+            _add_scrim(
+                slide,
+                0,
+                0,
+                geometry.slide_w,
+                geometry.slide_h,
+                _rgb(colors["scrim"]),
+                opacity,
+            )
+        align = image_align(data)
+        align_enum = PP_ALIGN.CENTER if align == "center" else PP_ALIGN.LEFT
+        if data.title:
             _add_text(
                 slide,
                 geometry.margin_x,
-                group_top + height + gap,
+                full_bleed_title_top(geometry),
                 geometry.content_w,
-                caption_block_h,
-                caption,
+                FULL_TITLE_H,
+                data.title,
+                font_name=fonts["heading"],
+                size=float(sizes["title"]),
+                color=on_scrim,
+                bold=True,
+                align=align_enum,
+                anchor=MSO_ANCHOR.BOTTOM,
+                line_spacing=1.05,
+            )
+        _add_text(
+            slide,
+            geometry.margin_x,
+            full_bleed_claim_top(geometry),
+            geometry.content_w,
+            FULL_CLAIM_H,
+            data.claim,
+            font_name=fonts["heading"],
+            size=float(sizes["statement"]),
+            color=on_scrim,
+            bold=True,
+            align=align_enum,
+            anchor=MSO_ANCHOR.MIDDLE,
+            line_spacing=1.2,
+        )
+        footer = visual_footer_text(caption, source_text)
+        if footer:
+            _add_text(
+                slide,
+                geometry.margin_x,
+                full_bleed_footer_top(geometry),
+                geometry.content_w,
+                VISUAL_FOOTER_H,
+                footer,
                 font_name=fonts["body"],
                 size=float(sizes["small"]),
-                color=muted,
-                align=PP_ALIGN.CENTER,
+                color=on_scrim,
+                align=align_enum,
+            )
+
+    elif kind == "image_grid":
+        _add_image_header(slide, data, geometry, workspace)
+        if v1:
+            items = image_grid_items(data, legacy_visual=False)
+            columns = grid_columns_for_density(composition, len(items))
+        else:
+            items = image_grid_items(data)
+            columns = image_grid_columns(data, items)
+        source_text = str(data.value("source", "") or "")
+        footer = visual_footer_text("", source_text)
+        footer_h = footer_h_for(footer, geometry.content_w)
+        mode, _ = grid_sources_mode(items, source_text)
+        if mode is None:
+            mode = "item" if any(item.source for item in items) else "slide"
+        caption_texts = [
+            grid_item_caption(item, mode) if v1 else item.caption for item in items
+        ]
+        layout = image_grid_layout(
+            geometry,
+            len(items),
+            columns,
+            footer_h,
+            has_captions=any(caption_texts),
+        )
+        for item_index, item in enumerate(items):
+            image_path = Path(item.path)
+            if not image_path.is_absolute():
+                image_path = workspace.root / image_path
+            with Image.open(image_path) as image:
+                pixel_w, pixel_h = image.size
+            cell_left = layout.cell_left(geometry, item_index)
+            cell_top = layout.cell_top(geometry, item_index)
+            focus = v1_focus(item.path) if v1 else item.focus
+            placement = image_placement(
+                cell_left,
+                cell_top,
+                layout.cell_w,
+                layout.image_h,
+                pixel_w,
+                pixel_h,
+                fit="cover",
+                focus=focus,
+            )
+            caption_text = caption_texts[item_index]
+            _add_picture(
+                slide,
+                image_path,
+                placement,
+                alt=item.alt or caption_text,
+                border=v1_border() if v1 else _rgb(colors["border"]),
+            )
+            if caption_text:
+                _add_text(
+                    slide,
+                    cell_left,
+                    cell_top + layout.image_h + GRID_CAPTION_GAP,
+                    layout.cell_w,
+                    GRID_CAPTION_H,
+                    caption_text,
+                    font_name=fonts["body"],
+                    size=float(sizes["small"]),
+                    color=muted,
+                    line_spacing=1.15,
+                )
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top + geometry.content_h - footer_h + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
+            )
+        _add_footer(slide, index, total, geometry, workspace)
+
+    elif kind == "image_annotate":
+        _add_image_header(slide, data, geometry, workspace)
+        image_path = Path(str(data.value("image")))
+        if not image_path.is_absolute():
+            image_path = workspace.root / image_path
+        with Image.open(image_path) as image:
+            pixel_w, pixel_h = image.size
+        caption = str(data.value("caption", "") or "")
+        source_text = str(data.value("source", "") or "")
+        footer = visual_footer_text(caption, source_text)
+        footer_h = footer_h_for(footer, geometry.content_w)
+        layout = annotate_layout(geometry, footer_h)
+        if v1:
+            fit = v1_fit("contain")
+            focus = v1_focus(str(data.value("image") or ""))
+        else:
+            fit, focus = image_fit_focus(data)
+        placement = image_placement(
+            layout.split.first_x,
+            geometry.content_top,
+            layout.split.first_w,
+            layout.available_h,
+            pixel_w,
+            pixel_h,
+            fit=fit,
+            focus=focus,
+        )
+        alt = str(data.value("alt", "") or caption).strip()
+        _add_picture(slide, image_path, placement, alt=alt, border=v1_border() if v1 else None)
+        annotations = image_annotations(data)
+        body_size = float(sizes["body"])
+        badge_size = float(min(sizes["small"], 14))
+        texts = [item.text for item in annotations]
+        row_tops = annotate_legend_tops(
+            [item.y for item in annotations],
+            texts,
+            layout.text_width,
+            body_size,
+            placement_top=placement.top,
+            placement_height=placement.height,
+            content_top=geometry.content_top,
+            available_h=layout.available_h,
+            item_gap=layout.item_gap,
+        )
+        for annotation_index, item in enumerate(annotations):
+            row_h = annotate_item_height(item.text, layout.text_width, body_size)
+            row_top = row_tops[annotation_index]
+            marker_x = placement.left + item.x * placement.width
+            marker_y = placement.top + item.y * placement.height
+            _add_marker(
+                slide,
+                marker_x - layout.badge_d / 2,
+                marker_y - layout.badge_d / 2,
+                layout.badge_d,
+                item.label,
+                accent,
+                _rgb(colors["on_accent"]),
+                fonts["body"],
+                badge_size,
+            )
+            _add_marker(
+                slide,
+                layout.split.second_x,
+                annotate_marker_top(row_top, body_size, layout.badge_d),
+                layout.badge_d,
+                item.label,
+                accent,
+                _rgb(colors["on_accent"]),
+                fonts["body"],
+                badge_size,
+            )
+            _add_text(
+                slide,
+                layout.split.second_x + layout.text_gap,
+                row_top,
+                layout.text_width,
+                row_h,
+                item.text,
+                font_name=fonts["body"],
+                size=body_size,
+                color=text_color,
+                line_spacing=1.35,
+            )
+
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top + layout.available_h + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "chart":
-        _add_header(slide, data.title, geometry, workspace)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
         footer = visual_footer_text(
             str(data.value("caption", "") or ""),
             str(data.value("source", "") or ""),
         )
-        available_h = geometry.content_h - visual_footer_height(footer)
+        available_h = geometry.content_h - footer_h_for(footer, geometry.content_w)
         _add_chart(
             slide,
             data,
@@ -917,12 +1538,18 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 geometry.content_top + available_h + VISUAL_FOOTER_GAP,
                 geometry,
                 workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "image_text":
-        _add_header(slide, data.title, geometry, workspace)
-        side, ratio = image_text_settings(data)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
+        if v1:
+            focal = str((composition or {}).get("focal_side", "left"))
+            side = focal if focal in {"left", "right"} else "left"
+            ratio = image_text_ratio(composition)
+        else:
+            side, ratio = image_text_settings(data)
         left_ratio = ratio if side == "left" else 100 - ratio
         split = split_layout(geometry, left_ratio)
         if side == "left":
@@ -937,46 +1564,53 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         with Image.open(image_path) as image:
             pixel_w, pixel_h = image.size
         caption = str(data.value("caption", "") or "")
+        footer = visual_footer_text(caption, str(data.value("source", "") or ""))
         container_top = geometry.content_top
         container_h = min(IMAGE_TEXT_IMAGE_H, geometry.content_h)
-        caption_h = 0.42 if caption else 0.0
-        caption_gap = 0.16 if caption else 0.0
-        image_max_h = max(container_h - caption_h - caption_gap, 0.5)
-        scale = min(image_w / pixel_w, image_max_h / pixel_h)
-        width = pixel_w * scale
-        height = pixel_h * scale
-        group_h = height + caption_gap + caption_h
-        group_top = container_top + max((container_h - group_h) / 2, 0.0)
-        left = image_x + max((image_w - width) / 2, 0.0)
-        picture = slide.shapes.add_picture(
-            str(image_path),
-            Inches(left),
-            Inches(group_top),
-            Inches(width),
-            Inches(height),
+        if footer.strip():
+            caption_h = footer_text_for(footer, image_w)
+            caption_gap = VISUAL_FOOTER_GAP
+        else:
+            caption_h = 0.0
+            caption_gap = 0.0
+        if v1:
+            fit = v1_fit("contain")
+            focus = v1_focus(str(data.value("image") or ""))
+        else:
+            fit, focus = image_fit_focus(data)
+        placement, caption_top = image_text_placement(
+            geometry,
+            image_x,
+            image_w,
+            pixel_w,
+            pixel_h,
+            caption_h=caption_h,
+            caption_gap=caption_gap,
+            fit=fit,
+            focus=focus,
         )
         alt = str(data.value("alt", "") or caption).strip()
-        if alt:
-            picture._element.nvPicPr.cNvPr.set("descr", alt)
-        if caption:
+        _add_picture(slide, image_path, placement, alt=alt, border=v1_border() if v1 else None)
+        if footer:
             _add_text(
                 slide,
                 image_x,
-                group_top + height + caption_gap,
+                caption_top,
                 image_w,
                 caption_h,
-                caption,
+                footer,
                 font_name=fonts["body"],
                 size=float(sizes["small"]),
                 color=muted,
-                align=PP_ALIGN.CENTER,
+                align=PP_ALIGN.LEFT if v1 else PP_ALIGN.CENTER,
+                line_spacing=1.15,
             )
         _add_bullets(
             slide,
             text_x,
-            container_top,
+            placement.top if v1 else container_top,
             text_w,
-            container_h,
+            placement.height if v1 else container_h,
             parse_bullets(data.body),
             font_name=fonts["body"],
             size=float(sizes["body"]),
@@ -987,76 +1621,175 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "cards":
-        _add_header(slide, data.title, geometry, workspace)
-        columns = card_columns(data)
-        layout = card_grid_layout(geometry, columns)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
         sections = parse_sections(data.body)
-        for i, (heading, body) in enumerate(sections[:columns]):
-            heading = heading.strip()
-            body = body.strip()
-            left = layout.left(geometry, i)
-            top = geometry.content_top
-            _add_card(slide, left, top, layout.card_w, layout.card_h, geometry, workspace)
-            inner_left = left + layout.padding
-            inner_top = top + layout.padding
-            heading_h = 0.0
-            if heading:
-                heading_h = estimate_paragraph_height(
-                    heading,
-                    layout.inner_w,
-                    float(sizes["subtitle"]),
-                    line_factor=1.15,
-                )
-                _add_text(
+        if v1:
+            columns = max(len(sections), 1)
+            row_layout = str((composition or {}).get("flow", "horizontal")) == "vertical"
+        else:
+            columns = card_columns(data)
+            row_layout = False
+        footer = visual_footer_text(
+            str(data.value("caption", "") or ""),
+            str(data.value("source", "") or ""),
+        ) if v1 else ""
+        footer_h = footer_h_for(footer, geometry.content_w) if footer else 0.0
+        if row_layout:
+            rows = card_row_layout(geometry, max(len(sections), 1), footer_h=footer_h)
+            inner_full_w = max(rows.card_w - 2 * rows.padding_h, 0.5)
+            for i, (heading, body) in enumerate(sections):
+                heading = heading.strip()
+                body = body.strip()
+                top = rows.top(geometry, i)
+                _add_card(
                     slide,
-                    inner_left,
-                    inner_top,
-                    layout.inner_w,
-                    heading_h,
-                    heading,
-                    font_name=fonts["heading"],
-                    size=float(sizes["subtitle"]),
-                    color=text_color,
-                    bold=True,
-                    line_spacing=1.15,
+                    geometry.margin_x,
+                    top,
+                    rows.card_w,
+                    rows.card_h,
+                    geometry,
+                    workspace,
+                    row=True,
                 )
-            if body:
-                gap = CARD_HEADING_GAP if heading else 0.0
-                body_top = inner_top + heading_h + gap
-                body_h = max(layout.inner_h - heading_h - gap, 0.2)
-                if is_bullet_body(body):
-                    _add_bullets(
-                        slide,
-                        inner_left,
-                        body_top,
-                        layout.inner_w,
-                        body_h,
-                        parse_bullets(body),
-                        font_name=fonts["body"],
-                        size=float(sizes["column"]),
-                        color=muted,
-                        min_font_pt=workspace.config.min_font_pt,
-                    )
-                else:
+                inner_left = geometry.margin_x + rows.padding_h
+                inner_top = top + rows.padding_v
+                if heading:
                     _add_text(
                         slide,
                         inner_left,
-                        body_top,
-                        layout.inner_w,
-                        body_h,
-                        body,
-                        font_name=fonts["body"],
-                        size=float(sizes["column"]),
-                        color=muted,
-                        line_spacing=1.35,
+                        inner_top,
+                        rows.heading_w,
+                        rows.inner_h,
+                        heading,
+                        font_name=fonts["heading"],
+                        size=float(sizes["subtitle"]),
+                        color=text_color,
+                        bold=True,
+                        anchor=MSO_ANCHOR.MIDDLE,
+                        line_spacing=1.15,
                     )
+                if body:
+                    body_left = inner_left + (rows.heading_w + rows.column_gap if heading else 0.0)
+                    body_w = rows.body_w if heading else inner_full_w
+                    if is_bullet_body(body):
+                        _add_bullets(
+                            slide,
+                            body_left,
+                            inner_top,
+                            body_w,
+                            rows.inner_h,
+                            parse_bullets(body),
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            min_font_pt=workspace.config.min_font_pt,
+                            anchor=MSO_ANCHOR.MIDDLE,
+                        )
+                    else:
+                        _add_text(
+                            slide,
+                            body_left,
+                            inner_top,
+                            body_w,
+                            rows.inner_h,
+                            body,
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            anchor=MSO_ANCHOR.MIDDLE,
+                            line_spacing=1.35,
+                        )
+        else:
+            layout = card_grid_layout(geometry, columns, footer_h=footer_h)
+        if not row_layout:
+            card_heading_gap = CARD_HEADING_GAP * (density_factor(composition) if v1 else 1.0)
+            for i, (heading, body) in enumerate(sections[:columns]):
+                heading = heading.strip()
+                body = body.strip()
+                left = layout.left(geometry, i)
+                top = geometry.content_top
+                _add_card(slide, left, top, layout.card_w, layout.card_h, geometry, workspace)
+                inner_left = left + layout.padding
+                inner_top = top + layout.padding
+                heading_h = 0.0
+                if heading:
+                    heading_h = estimate_paragraph_height(
+                        heading,
+                        layout.inner_w,
+                        float(sizes["subtitle"]),
+                        line_factor=1.15,
+                    )
+                    _add_text(
+                        slide,
+                        inner_left,
+                        inner_top,
+                        layout.inner_w,
+                        heading_h,
+                        heading,
+                        font_name=fonts["heading"],
+                        size=float(sizes["subtitle"]),
+                        color=text_color,
+                        bold=True,
+                        line_spacing=1.15,
+                    )
+                if body:
+                    gap = card_heading_gap if heading else 0.0
+                    body_top = inner_top + heading_h + gap
+                    body_h = max(layout.inner_h - heading_h - gap, 0.2)
+                    if is_bullet_body(body):
+                        _add_bullets(
+                            slide,
+                            inner_left,
+                            body_top,
+                            layout.inner_w,
+                            body_h,
+                            parse_bullets(body),
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            min_font_pt=workspace.config.min_font_pt,
+                        )
+                    else:
+                        _add_text(
+                            slide,
+                            inner_left,
+                            body_top,
+                            layout.inner_w,
+                            body_h,
+                            body,
+                            font_name=fonts["body"],
+                            size=float(sizes["column"]),
+                            color=muted,
+                            line_spacing=1.35,
+                        )
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top
+                + max(geometry.content_h - footer_h, 0.5)
+                + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
+            )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "process":
-        _add_header(slide, data.title, geometry, workspace)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
         steps = parse_process_steps(data.body)
-        direction = process_direction(data)
-        layout = process_layout(geometry, len(steps), direction)
+        if v1:
+            direction = str((composition or {}).get("flow", "horizontal"))
+            if direction not in {"horizontal", "vertical"}:
+                direction = "horizontal"
+        else:
+            direction = process_direction(data)
+        footer = visual_footer_text(
+            str(data.value("caption", "") or ""),
+            str(data.value("source", "") or ""),
+        ) if v1 else ""
+        footer_h = footer_h_for(footer, geometry.content_w) if footer else 0.0
+        layout = process_layout(geometry, len(steps), direction, footer_h=footer_h)
         process_note_size = max(float(sizes["body"]) - 2, workspace.config.min_font_pt)
         prepared: list[tuple[str, str, float, float]] = []
         for heading, note in steps:
@@ -1073,9 +1806,15 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             row_h = layout.available_h
             dot_x = geometry.margin_x
             text_x = geometry.margin_x + PROCESS_DOT_D + 0.35
+            rows: list[tuple[str, str, float, float, float]] = []
+            for i, (heading, note, heading_h, note_h) in enumerate(prepared):
+                row_top = geometry.content_top + i * row_h
+                text_h = heading_h + (PROCESS_HEADING_GAP + note_h if note else 0.0)
+                text_top = row_top + max((row_h - text_h) / 2, 0.0)
+                rows.append((heading, note, heading_h, note_h, text_top))
             dot_tops = [
-                geometry.content_top + i * row_h + max((row_h - PROCESS_DOT_D) / 2, 0.0)
-                for i in range(len(prepared))
+                text_top + max((heading_h - PROCESS_DOT_D) / 2, 0.0)
+                for _, _, heading_h, _, text_top in rows
             ]
             if len(prepared) >= 2:
                 first_center = dot_tops[0] + PROCESS_DOT_D / 2
@@ -1089,10 +1828,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                     color=_rgb(colors["border"]),
                     thickness=PROCESS_CONNECTOR_PT,
                 )
-            for i, (heading, note, heading_h, note_h) in enumerate(prepared):
-                row_top = geometry.content_top + i * row_h
-                text_h = heading_h + (PROCESS_HEADING_GAP + note_h if note else 0.0)
-                text_top = row_top + max((row_h - text_h) / 2, 0.0)
+            for i, (heading, note, heading_h, note_h, text_top) in enumerate(rows):
                 _add_dot(slide, dot_x, dot_tops[i], PROCESS_DOT_D, str(i + 1), workspace)
                 if heading:
                     _add_text(
@@ -1176,16 +1912,33 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                         align=PP_ALIGN.CENTER,
                         line_spacing=1.15,
                     )
+        if footer:
+            _add_visual_footer(
+                slide,
+                footer,
+                geometry.content_top
+                + max(geometry.content_h - footer_h, 0.5)
+                + VISUAL_FOOTER_GAP,
+                geometry,
+                workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
+            )
         _add_footer(slide, index, total, geometry, workspace)
 
     elif kind == "metrics":
-        _add_header(slide, data.title, geometry, workspace)
+        _add_header(slide, data.title, geometry, workspace, claim=data.claim)
         items = parse_metrics_items(data.body)
         footer = visual_footer_text(
             str(data.value("caption", "") or ""),
             str(data.value("source", "") or ""),
         )
-        layout = metrics_layout(geometry, len(items), visual_footer_height(footer))
+        layout = metrics_layout(
+            geometry,
+            len(items),
+            footer_h_for(footer, geometry.content_w),
+            follow_label=v1,
+        )
+        note_size = metric_note_size(sizes, v1)
         for i, (value, label, note) in enumerate(items):
             left = layout.left(geometry, i)
             _add_metric_panel(
@@ -1202,7 +1955,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             value_size, _ = fit_metric_value_font(
                 value,
                 layout.inner_w,
-                float(sizes["section"]),
+                float(sizes.get("metric", sizes["section"])),
                 workspace.config.min_font_pt,
             )
             _add_metric_block(
@@ -1220,11 +1973,12 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 note=note,
                 note_top=layout.note_top,
                 note_h=layout.note_h,
-                note_size=float(sizes["small"]),
+                note_size=note_size,
                 value_color=accent,
                 label_color=text_color,
                 note_color=muted,
                 fonts=fonts,
+                note_anchor=MSO_ANCHOR.TOP if v1 else MSO_ANCHOR.BOTTOM,
             )
         if footer:
             _add_visual_footer(
@@ -1233,6 +1987,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 geometry.content_top + layout.block_h + VISUAL_FOOTER_GAP,
                 geometry,
                 workspace,
+                height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
         _add_footer(slide, index, total, geometry, workspace)
 

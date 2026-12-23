@@ -1,5 +1,7 @@
 ---
 type: big_number
+composition_role: editorial
+rhythm_role: steady
 title: 反馈回路要短
 claim: 每次修改都能在几秒内看到渲染结果
 value: "10s"

@@ -159,12 +159,12 @@ class ModelTests(WorkspaceCase):
         metrics = self.write_slide(
             "metrics.md",
             "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n"
-            "- 42 | 指标\n- 18% | 占比 | 说明\n",
+            "- 42 | 指标\n- 18% | 占比 | 说明\n  续行\n",
         )
         slide = parse_slide(metrics, 0)
         self.assertEqual(
             parse_metrics_items(slide.body),
-            [("42", "指标", ""), ("18%", "占比", "说明")],
+            [("42", "指标", ""), ("18%", "占比", "说明\n续行")],
         )
 
     def test_process_and_metrics_reject_invalid_values(self) -> None:
@@ -172,6 +172,7 @@ class ModelTests(WorkspaceCase):
             "---\ntype: process\ntitle: 流程\nclaim: c\nnotes: n\ndirection: up\n---\n## 一\n说明\n",
             "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n- 42\n",
             "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n- 42 | 指标 | 说明 | 多余\n",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n孤立续行\n- 42 | 指标\n",
         )
         for content in invalid_slides:
             path = self.write_slide("broken.md", content)
@@ -205,15 +206,14 @@ class ModelTests(WorkspaceCase):
 
     def test_legacy_theme_disables_rhythm_defaults_but_allows_overrides(self) -> None:
         theme_path = self.root / "theme.yaml"
-        lines = theme_path.read_text(encoding="utf-8").splitlines(keepends=True)
-        start = lines.index("layout:\n")
-        end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() and not lines[i].startswith(" "))
-        theme_path.write_text("".join(lines[:start] + lines[end:]), encoding="utf-8")
+        text = theme_path.read_text(encoding="utf-8")
+        theme_path.write_text(text.split("\nvisual:\n", 1)[0] + "\n", encoding="utf-8")
         workspace = load_workspace(self.root)
         self.assertIsNone(workspace.config.max_low_density_ratio)
         self.assertIsNone(workspace.config.max_consecutive_text_pages)
         self.assertIsNone(workspace.config.min_visual_page_ratio)
         self.assertIsNone(workspace.config.min_bullet_chars)
+        self.assertIsNone(workspace.config.min_content_fill_ratio)
         config_path = self.root / "deck.yaml"
         config_path.write_text(
             config_path.read_text(encoding="utf-8").rstrip()

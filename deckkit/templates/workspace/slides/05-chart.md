@@ -1,5 +1,7 @@
 ---
 type: chart
+composition_role: editorial
+rhythm_role: steady
 title: 评审发现的问题类型
 claim: 大多数问题可以被确定性检查提前拦住
 chart: bar

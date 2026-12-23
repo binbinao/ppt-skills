@@ -64,6 +64,18 @@ deckkit render
 
 Design/Standards subagent 必须逐页对照渲染 PNG 与 spec 的 Slide Plan 设计列、ticket 的 `**Design:**` 段，检查版式、视觉载体、构图与层级、素材/图表规格、留白节奏是否落实。
 
+工作区启用 `theme.yaml` 的 `visual` v1 控制面时，Design/Standards 轴线还必须检查：
+
+- **角色选择**：每页的 `composition_role`、`rhythm_role` 与图片页的 `image_role` 是否与 claim 形态、`DESIGN.md` 角色语义一致；slide 是否残留禁止视觉字段；是否绕过角色在 `theme.yaml` 临时加一次性角色。
+- **claim 可见性**：渲染 PNG 中独立 claim 槽位是否真实显示并在安全区内；`statement` 与 `quote` 的主文本是否与 claim 语义一致；`image_full` 的 title、claim、caption、source 是否都在安全区且清楚可读。
+- **图片处理与风格**：`contain` 或 `cover`、`focus` 是否保住主体；所选 `style` 是否适合内容；同一 deck 的明暗、噪点与风格是否协调；`photo`、`screenshot`、`illustration` 等混用是否有 `DESIGN.md` 依据；AI 图片是否在 `CREDITS.md` 与读者可见处如实披露且未作为事实证据。
+- **说明与来源**：caption 是否支撑或补充 claim；`source` 是否读者可读且可信；`image_grid` 逐项来源与 slide 级来源是否清楚对应；`alt` 是否准确描述图像内容。
+- **留白与节奏**：页面是否因内容不足出现可避免的大块空白，或使用低密度页面凑页数；图片页比例、连续图片页、peak 与 quiet 的节奏是否有叙事理由。quiet 或低密度页面只有在 `BRIEF.md`、`DESIGN.md` 或 spec 设计中写明强调、转折、回顾或情绪节拍的理由时才合法。
+- **密度 warning**：检查 `deckkit check` 的 `underfilled-layout` warning（内容页版心填充不足）与 `missing-source` warning（`chart`、`table`、`metrics` 等证据载体缺少来源）。这两个 warning 是 deckkit 的预期检查契约；出现时逐页核对是否改用更密集载体、补来源或合并页面，不能静默接受。
+- **标注与截图**：`image_annotate` 的标注落点是否指向正确对象，图例与页面语义一致；缩略图截图是否带入旧页脚或过时内容；第 10 页是否在源页面改版后重新截图并更新标注与 `CREDITS.md`。
+- **字体与渲染**：渲染结果是否使用 theme 指定字体或可接受的无衬线 fallback；出现非预期衬线 fallback、字形缺失、变形或主体裁切时判为硬阻断。
+- **关闭的 warning**：`rhythm_rules` 中用 `null` 或 `false` 关闭的 warning，或其他 `deckkit check` warning，是否在 review 报告中逐条解释并明确接受。
+
 在 repo 自己的 standards 之外，Design/Standards 轴线始终带有下面的 **smell baseline**。三条规则：
 
 - **The repo overrides.** 已记录的 repo standard 永远优先。
@@ -83,7 +95,9 @@ Design/Standards subagent 必须逐页对照渲染 PNG 与 spec 的 Slide Plan �
 - **Unpaced Deck**：页数或 notes 内容明显超出 `BRIEF.md` 的时长。-> 合并页面、删减内容或调整节奏。
 - **Note Drift**：speaker notes 与页面 claim 不一致，或只是把页面文字读一遍。-> 重写 notes，让它补充口播所需的 context 与过渡。
 - **Outline Page**：页面只有短句要点清单，缺少机制、指标、案例或对比，读起来像提纲而不是完整论证。-> 补充具体内容，改用表格、图表、双栏或密集要点；内容不够时合并页面或重写 claim。
-- **Empty Layout**：页面存在大面积空白，内容只使用了一部分版式区域，通常由内容过少、误用 section/statement 或空泛口号造成。-> 补齐实质内容或改用高密度版式，删除无信息量的页面。
+- **Tiny Type Fill**：为了把内容塞进版式、消除空版或通过检查而缩小字号、行距或间距。-> 恢复 theme 字号与间距，改用拆页、合并、更高密度载体或删减内容。
+- **Uncited Evidence**：图表、表格、指标或数据型结论没有读者可读的 `source`、单位或 `caption`。-> 补齐来源与口径；无法提供来源则换证据或降级 claim。
+- **Empty Layout**：内容页存在大面积未使用区域，或只有单个短块放在大面板里，内容只使用了一部分版式区域，通常由内容过少、误用 section/statement、空泛口号或固定几何造成。-> 补齐实质内容或改用更密集的载体（指标、表格、图表、流程、卡片），合并页面或删除无信息量的页面。只有 `DESIGN.md` 或 spec 明确写明叙事理由并标注为 quiet 的强调、转折、回顾或情绪页才可保留舒展留白；不能用缩小字号或堆叠空白掩盖空版。若 `deckkit check` 报 `underfilled-layout` 或 `missing-source`，必须在报告中处理或解释。
 - **Missing Design Decision**：内容页在 spec 的 Slide Plan 设计列或 ticket `**Design:**` 段缺字段、仍为 `待设计`，或只有 `未设计（遗留 spec）`。-> 回到 `/design-deck` 补齐五列设计，再同步更新 ticket。
 - **Design Mismatch**：渲染页面偏离 spec/ticket 声明的设计，版式、视觉载体、构图与层级、素材/图表规格、留白节奏中至少一项未落实。-> 按声明设计修改页面，或先更新 spec 设计列与 ticket，再重新渲染核对。
 
@@ -101,11 +115,11 @@ Design/Standards subagent 必须逐页对照渲染 PNG 与 spec 的 Slide Plan �
 **Design/Standards subagent prompt** 包含：
 
 - 审查范围与变更文件列表。
-- `DESIGN.md`、`theme.yaml`、`GLOSSARY.md` 的路径或内容。
+- `DESIGN.md`、`theme.yaml`、`GLOSSARY.md` 的路径或内容，以及 `assets/manifest.yaml`、`assets/CREDITS.md` 在需要时用于核对风格、素材与授权。
 - `.scratch/<slug>/spec.md` 的 Slide Plan 设计列与对应 ticket 的 `**Design:**` 段路径或内容。
-- 上面的 smell baseline 全文；subagent 没有其他方式读取它。
+- 上面的 smell baseline、v1 角色/claim/图片/节奏/标注/字体检查清单全文；subagent 没有其他方式读取它。
 - `deckkit check` 结果与 PNG 路径列表；要求它实际查看 PNG，并逐页对照 spec/ticket 声明的设计，检查版式、视觉载体、构图与层级、素材/图表规格、留白节奏是否落实。
-- Brief："Report, per slide where relevant, (a) every place the deck violates a documented standard or the design declared in the spec/ticket: cite the standard, spec row, or ticket line; and (b) any baseline smell you spot: name it and point to the slide or PNG. Check every rendered PNG against the declared layout, visual carrier, composition and hierarchy, asset/chart spec, and whitespace rhythm; flag `Missing Design Decision` and `Design Mismatch`. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything `deckkit check` enforces. Under 400 words."
+- Brief："Report, per slide where relevant, (a) every place the deck violates a documented standard or the design declared in the spec/ticket: cite the standard, spec row, or ticket line; and (b) any baseline smell you spot: name it and point to the slide or PNG. Check every rendered PNG against the declared layout, visual carrier, composition and hierarchy, asset/chart spec, and whitespace rhythm; flag `Missing Design Decision` and `Design Mismatch`. For visual v1 workspaces also check role semantic fit, claim visibility, image fit/focus/style consistency, AI disclosure, caption/source readability, annotation placement, thumbnail stale chrome, font fallback, and explanations for disabled or accepted check warnings. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything `deckkit check` enforces. Under 400 words."
 
 ### 6. 汇总
 

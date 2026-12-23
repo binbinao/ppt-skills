@@ -1,5 +1,7 @@
 ---
 type: table
+composition_role: editorial
+rhythm_role: steady
 title: 工作区关键文件
 claim: 每个文件只承担一种状态
 source: 模板示例

@@ -8,7 +8,7 @@ from io import StringIO
 from pathlib import Path
 
 from deckkit.cli import main
-from tests.helpers import WorkspaceCase
+from tests.helpers import WorkspaceCase, strip_visual_theme
 
 
 class CliTests(WorkspaceCase):
@@ -42,6 +42,18 @@ class CliTests(WorkspaceCase):
         self.assertGreater(payload["errors"], 0)
 
     def test_check_warning_passes_and_low_density_error_fails(self) -> None:
+        strip_visual_theme(self.root)
+        config_path = self.root / "deck.yaml"
+        base = config_path.read_text(encoding="utf-8").split("\nchecks:", 1)[0].rstrip()
+        config_path.write_text(
+            base
+            + "\nchecks:\n"
+            "  max_low_density_ratio: 0.15\n"
+            "  max_consecutive_text_pages: 2\n"
+            "  min_visual_page_ratio: 0.4\n"
+            "  min_bullet_chars: 12\n",
+            encoding="utf-8",
+        )
         for path in (self.root / "slides").glob("*.md"):
             path.unlink()
         self.write_slide("01-title.md", "---\ntype: title\ntitle: 封面\nnotes: n\n---\n\n")

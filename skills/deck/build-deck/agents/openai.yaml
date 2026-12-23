@@ -1,5 +1,5 @@
 interface:
   display_name: "Build Deck"
-  short_description: "按 ticket 构建并验证页面"
+  short_description: "按 ticket 构建并验证页面，图片页调用 source-visuals"
 policy:
   allow_implicit_invocation: false

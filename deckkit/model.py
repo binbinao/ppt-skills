@@ -11,6 +11,8 @@ from typing import Any
 import yaml
 from yaml.constructor import SafeConstructor
 
+from .visual import is_visual_v1
+
 
 class _FrontmatterLoader(yaml.SafeLoader):
     """按 YAML 1.2 习惯读取 frontmatter，避免把 60:40 解析成六十进制整数。"""
@@ -45,6 +47,9 @@ SLIDE_TYPES = {
     "table",
     "image",
     "image_text",
+    "image_full",
+    "image_grid",
+    "image_annotate",
     "cards",
     "process",
     "metrics",
@@ -61,6 +66,9 @@ CONTENT_TYPES = {
     "table",
     "image",
     "image_text",
+    "image_full",
+    "image_grid",
+    "image_annotate",
     "cards",
     "process",
     "metrics",
@@ -76,6 +84,8 @@ DEFAULT_THEME: dict[str, Any] = {
         "muted": "#4B5563",
         "accent": "#2563EB",
         "on_accent": "#FFFFFF",
+        "scrim": "#111827",
+        "on_scrim": "#FFFFFF",
         "border": "#E2E8F0",
         "series": ["#2563EB", "#0EA5E9", "#F59E0B", "#10B981", "#8B5CF6"],
     },
@@ -101,6 +111,9 @@ DEFAULT_THEME: dict[str, Any] = {
 }
 
 
+DEFAULT_IMAGE_USER_AGENT = "deckkit/0.1.0 (https://github.com/binbinao/ppt-skills)"
+
+
 class DeckError(Exception):
     """deck 工作区无法加载或无法构建。"""
 
@@ -112,6 +125,17 @@ class SlideError(DeckError):
         self.path = path
         self.message = message
         super().__init__(f"{path.name}: {message}")
+
+
+@dataclass
+class ImageConfig:
+    search_provider: str = "commons"
+    generation_provider: str = "inference"
+    generation_model: str | None = None
+    timeout_sec: float = 300.0
+    max_download_mb: int = 20
+    max_width: int = 2400
+    user_agent: str = DEFAULT_IMAGE_USER_AGENT
 
 
 @dataclass
@@ -132,6 +156,8 @@ class DeckConfig:
     max_consecutive_text_pages: int | None = 2
     min_visual_page_ratio: float | None = 0.4
     min_bullet_chars: float | None = 12.0
+    min_content_fill_ratio: float | None = 0.5
+    images: ImageConfig = field(default_factory=ImageConfig)
 
 
 @dataclass(frozen=True)
@@ -267,7 +293,14 @@ def load_workspace(root: str | Path = ".") -> Workspace:
     if not isinstance(checks, dict):
         raise DeckError("deck.yaml 的 checks 必须是 mapping")
 
-    legacy_theme = "layout" not in theme_raw
+    images_raw = raw.get("images")
+    if images_raw is None:
+        images_raw = {}
+    if not isinstance(images_raw, dict):
+        raise DeckError("deck.yaml 的 images 必须是 mapping")
+    images = _parse_image_config(images_raw)
+
+    legacy_theme = not is_visual_v1(theme_raw)
     config = DeckConfig(
         name=str(raw.get("name", "deck")),
         title=str(raw.get("title", "")),
@@ -293,10 +326,56 @@ def load_workspace(root: str | Path = ".") -> Workspace:
         min_bullet_chars=_parse_check_positive_number(
             checks, "min_bullet_chars", None if legacy_theme else 12.0
         ),
+        min_content_fill_ratio=_parse_check_ratio(
+            checks, "min_content_fill_ratio", None if legacy_theme else 0.5
+        ),
+        images=images,
     )
 
     theme = _deep_merge(DEFAULT_THEME, theme_raw)
     return Workspace(root=path, config=config, theme=theme)
+
+
+def _parse_image_config(raw: dict[str, Any]) -> ImageConfig:
+    search_provider = raw.get("search_provider", "commons")
+    if search_provider not in ("commons", "openverse"):
+        raise DeckError("deck.yaml 的 images.search_provider 必须是 commons 或 openverse")
+    generation_provider = raw.get("generation_provider", "inference")
+    if generation_provider not in ("inference", "openai", "gemini"):
+        raise DeckError("deck.yaml 的 images.generation_provider 必须是 inference、openai 或 gemini")
+    generation_model = raw.get("generation_model")
+    if generation_model is not None:
+        if not isinstance(generation_model, str) or not generation_model.strip():
+            raise DeckError("deck.yaml 的 images.generation_model 必须是非空字符串")
+        generation_model = generation_model.strip()
+
+    timeout_raw = raw.get("timeout_sec", 300.0)
+    if isinstance(timeout_raw, bool) or not isinstance(timeout_raw, (int, float)):
+        raise DeckError("deck.yaml 的 images.timeout_sec 必须是正数")
+    timeout_sec = float(timeout_raw)
+    if not math.isfinite(timeout_sec) or timeout_sec <= 0:
+        raise DeckError("deck.yaml 的 images.timeout_sec 必须是正数")
+
+    def _positive_int(key: str, default: int) -> int:
+        value = raw.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise DeckError(f"deck.yaml 的 images.{key} 必须是正整数")
+        return value
+
+    max_download_mb = _positive_int("max_download_mb", 20)
+    max_width = _positive_int("max_width", 2400)
+    user_agent = raw.get("user_agent", DEFAULT_IMAGE_USER_AGENT)
+    if not isinstance(user_agent, str) or not user_agent.strip():
+        raise DeckError("deck.yaml 的 images.user_agent 必须是非空字符串")
+    return ImageConfig(
+        search_provider=search_provider,
+        generation_provider=generation_provider,
+        generation_model=generation_model,
+        timeout_sec=timeout_sec,
+        max_download_mb=max_download_mb,
+        max_width=max_width,
+        user_agent=user_agent.strip(),
+    )
 
 
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.S)
@@ -341,20 +420,167 @@ def process_direction(slide: Slide) -> str:
     return str(slide.value("direction", "horizontal") or "horizontal").strip()
 
 
+IMAGE_FITS = {"contain", "cover"}
+IMAGE_FOCUSES = {"center", "top", "bottom", "left", "right"}
+IMAGE_ALIGNS = {"left", "center"}
+
+
+def image_fit_focus(slide: Slide, default_fit: str = "contain") -> tuple[str, str]:
+    """读取图片的 fit 与 focus，缺省 contain 与 center。"""
+    fit = str(slide.value("fit", default_fit) or default_fit).strip()
+    focus = str(slide.value("focus", "center") or "center").strip()
+    if fit not in IMAGE_FITS:
+        raise ValueError("fit 只能是 contain 或 cover")
+    if focus not in IMAGE_FOCUSES:
+        raise ValueError("focus 只能是 center、top、bottom、left 或 right")
+    return fit, focus
+
+
+def image_scrim(slide: Slide) -> float:
+    """读取 image_full 的 scrim 不透明度，缺省 0.65。"""
+    raw = slide.value("scrim", 0.65)
+    if raw is None:
+        return 0.65
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise ValueError("image_full 的 scrim 必须是 0 到 0.85 之间的数值")
+    value = float(raw)
+    if not math.isfinite(value) or not 0.0 <= value <= 0.85:
+        raise ValueError("image_full 的 scrim 必须是 0 到 0.85 之间的数值")
+    return value
+
+
+def image_align(slide: Slide) -> str:
+    """读取 image_full 的文本对齐，缺省 left。"""
+    align = str(slide.value("align", "left") or "left").strip()
+    if align not in IMAGE_ALIGNS:
+        raise ValueError("image_full 的 align 只能是 left 或 center")
+    return align
+
+
+@dataclass(frozen=True)
+class ImageGridItem:
+    path: str
+    caption: str
+    alt: str
+    focus: str
+    source: str = ""
+
+
+@dataclass(frozen=True)
+class ImageAnnotation:
+    x: float
+    y: float
+    text: str
+    label: str
+
+
+def image_grid_items(slide: Slide, *, legacy_visual: bool = True) -> list[ImageGridItem]:
+    """读取并校验 image_grid 的 images 列表。"""
+    raw = slide.value("images")
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 6:
+        raise ValueError("image_grid 的 images 需要 2 至 6 项")
+    items: list[ImageGridItem] = []
+    for index, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"image_grid 第 {index} 张图片必须是 mapping")
+        path = item.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError(f"image_grid 第 {index} 张图片需要非空 path")
+        if legacy_visual:
+            focus = str(item.get("focus", "center") or "center").strip()
+            if focus not in IMAGE_FOCUSES:
+                raise ValueError(f"image_grid 第 {index} 张图片 focus 非法：{focus}")
+        else:
+            focus = "center"
+        caption = item.get("caption", "")
+        alt = item.get("alt", "")
+        source = item.get("source", "")
+        if caption is not None and not isinstance(caption, str):
+            raise ValueError(f"image_grid 第 {index} 张图片 caption 必须是字符串")
+        if alt is not None and not isinstance(alt, str):
+            raise ValueError(f"image_grid 第 {index} 张图片 alt 必须是字符串")
+        if source is not None and not isinstance(source, str):
+            raise ValueError(f"image_grid 第 {index} 张图片 source 必须是字符串")
+        items.append(
+            ImageGridItem(
+                path=path.strip(),
+                caption=(caption or "").strip(),
+                alt=(alt or "").strip(),
+                focus=focus,
+                source=(source or "").strip(),
+            )
+        )
+    return items
+
+
+def image_grid_columns(slide: Slide, items: list[ImageGridItem] | None = None) -> int:
+    """读取 image_grid 列数：缺省 4 张及以内为 2 列，否则 3 列。"""
+    raw = slide.value("columns")
+    if raw is None:
+        count = len(items) if items is not None else len(image_grid_items(slide))
+        return 2 if count <= 4 else 3
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw not in {2, 3}:
+        raise ValueError("image_grid 的 columns 只能是 2 或 3")
+    return raw
+
+
+
+def image_annotations(slide: Slide) -> list[ImageAnnotation]:
+    """读取并校验 image_annotate 的 annotations 列表。"""
+    raw = slide.value("annotations")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 5:
+        raise ValueError("image_annotate 的 annotations 需要 1 至 5 项")
+    items: list[ImageAnnotation] = []
+    for index, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"image_annotate 第 {index} 个标注必须是 mapping")
+        for axis in ("x", "y"):
+            value = item.get(axis)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"image_annotate 第 {index} 个标注的 {axis} 必须是 0 到 1 之间的数值")
+            number = float(value)
+            if not math.isfinite(number) or not 0.0 <= number <= 1.0:
+                raise ValueError(f"image_annotate 第 {index} 个标注的 {axis} 必须是 0 到 1 之间的数值")
+        text = item.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"image_annotate 第 {index} 个标注需要非空 text")
+        label_raw = item.get("label")
+        if label_raw is None or (isinstance(label_raw, str) and not label_raw.strip()):
+            label = str(index)
+        elif isinstance(label_raw, bool):
+            raise ValueError(f"image_annotate 第 {index} 个标注 label 非法")
+        else:
+            label = str(label_raw).strip()
+        items.append(
+            ImageAnnotation(
+                x=float(item["x"]),
+                y=float(item["y"]),
+                text=text.strip(),
+                label=label,
+            )
+        )
+    return items
+
+
 def parse_process_steps(body: str) -> list[tuple[str, str]]:
     """把 process 正文解析为 (步骤标题, 一行说明) 列表。"""
     return [(heading.strip(), note.strip()) for heading, note in parse_sections(body)]
 
 
 def parse_metrics_items(body: str) -> list[tuple[str, str, str]]:
-    """把 metrics 正文解析为 (数值, 标签, 可选说明) 列表。"""
+    """把 metrics 正文解析为 (数值, 标签, 可选说明) 列表；说明可用续行换行。"""
     items: list[tuple[str, str, str]] = []
     for line in body.splitlines():
         if not line.strip():
             continue
         match = re.match(r"^\s*-\s+(.*)$", line)
         if not match:
-            raise ValueError("metrics 正文每行必须写成 `- 数值 | 标签 | 可选说明`")
+            if not items:
+                raise ValueError("metrics 正文必须以 `- 数值 | 标签 | 可选说明` 开头")
+            value, label, note = items[-1]
+            continuation = line.strip()
+            items[-1] = (value, label, f"{note}\n{continuation}" if note else continuation)
+            continue
         parts = [part.strip() for part in match.group(1).split("|")]
         if len(parts) not in (2, 3):
             raise ValueError("metrics 每行需要 2 或 3 列：数值 | 标签 | 可选说明")
@@ -483,7 +709,7 @@ def parse_chart_data(body: str) -> tuple[list[str], list[tuple[str, list[float]]
     return spec.categories, spec.series
 
 
-def parse_slide(path: Path, index: int) -> Slide:
+def parse_slide(path: Path, index: int, *, legacy_visual: bool = True) -> Slide:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -506,11 +732,11 @@ def parse_slide(path: Path, index: int) -> Slide:
 
     body = match.group(2).strip()
     slide = Slide(path=path, index=index, type=slide_type, meta=meta, body=body)
-    _validate_slide(slide)
+    _validate_slide(slide, legacy_visual=legacy_visual)
     return slide
 
 
-def _validate_slide(slide: Slide) -> None:
+def _validate_slide(slide: Slide, *, legacy_visual: bool = True) -> None:
     path, t = slide.path, slide.type
     if t in {
         "title",
@@ -520,6 +746,8 @@ def _validate_slide(slide: Slide) -> None:
         "two_column",
         "table",
         "image_text",
+        "image_grid",
+        "image_annotate",
         "cards",
         "process",
         "metrics",
@@ -540,10 +768,11 @@ def _validate_slide(slide: Slide) -> None:
         if not parse_bullets(slide.body):
             raise SlideError(path, "type bullets 的正文需要至少一条要点")
     if t == "two_column":
-        try:
-            two_column_settings(slide)
-        except ValueError as exc:
-            raise SlideError(path, str(exc)) from exc
+        if legacy_visual:
+            try:
+                two_column_settings(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
         sections = parse_sections(slide.body)
         if len(sections) != 2:
             raise SlideError(path, f"type two_column 需要恰好两个 ## 分栏，得到 {len(sections)} 个")
@@ -566,29 +795,67 @@ def _validate_slide(slide: Slide) -> None:
     if t == "image":
         if not slide.value("image"):
             raise SlideError(path, "type image 需要 image 字段（相对工作区根的路径）")
+        if legacy_visual:
+            try:
+                image_fit_focus(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
+    if t == "image_full":
+        if not slide.value("image"):
+            raise SlideError(path, "type image_full 需要 image 字段（相对工作区根的路径）")
+        if legacy_visual:
+            try:
+                image_fit_focus(slide, default_fit="cover")
+                image_scrim(slide)
+                image_align(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
+    if t == "image_grid":
+        try:
+            items = image_grid_items(slide, legacy_visual=legacy_visual)
+            if legacy_visual:
+                image_grid_columns(slide, items)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
+    if t == "image_annotate":
+        if not slide.value("image"):
+            raise SlideError(path, "type image_annotate 需要 image 字段（相对工作区根的路径）")
+        try:
+            if legacy_visual:
+                image_fit_focus(slide)
+            image_annotations(slide)
+        except ValueError as exc:
+            raise SlideError(path, str(exc)) from exc
     if t == "image_text":
         if not slide.value("image"):
             raise SlideError(path, "type image_text 需要 image 字段（相对工作区根的路径）")
-        side = str(slide.value("image_side", "left") or "left").strip()
-        if side not in {"left", "right"}:
-            raise SlideError(path, "image_side 只能是 left 或 right")
-        ratio = slide.value("image_ratio", 45)
-        if (
-            isinstance(ratio, bool)
-            or not isinstance(ratio, (int, float))
-            or not 35 <= float(ratio) <= 55
-        ):
-            raise SlideError(path, "image_ratio 必须是 35 到 55 之间的数值")
+        if legacy_visual:
+            try:
+                image_fit_focus(slide)
+            except ValueError as exc:
+                raise SlideError(path, str(exc)) from exc
+            side = str(slide.value("image_side", "left") or "left").strip()
+            if side not in {"left", "right"}:
+                raise SlideError(path, "image_side 只能是 left 或 right")
+            ratio = slide.value("image_ratio", 45)
+            if (
+                isinstance(ratio, bool)
+                or not isinstance(ratio, (int, float))
+                or not 35 <= float(ratio) <= 55
+            ):
+                raise SlideError(path, "image_ratio 必须是 35 到 55 之间的数值")
         if not parse_bullets(slide.body):
             raise SlideError(path, "type image_text 的正文需要至少一条要点")
     if t == "cards":
-        columns = slide.value("columns", 3)
-        if isinstance(columns, bool) or not isinstance(columns, int) or columns not in {2, 3, 4}:
-            raise SlideError(path, "cards 的 columns 只能是 2、3 或 4")
+        if legacy_visual:
+            columns = slide.value("columns", 3)
+            if isinstance(columns, bool) or not isinstance(columns, int) or columns not in {2, 3, 4}:
+                raise SlideError(path, "cards 的 columns 只能是 2、3 或 4")
     if t == "process":
-        direction = process_direction(slide)
-        if direction not in {"horizontal", "vertical"}:
-            raise SlideError(path, "process 的 direction 只能是 horizontal 或 vertical")
+        if legacy_visual:
+            direction = process_direction(slide)
+            if direction not in {"horizontal", "vertical"}:
+                raise SlideError(path, "process 的 direction 只能是 horizontal 或 vertical")
     if t == "metrics":
         try:
             parse_metrics_items(slide.body)
@@ -606,4 +873,8 @@ def load_slides(workspace: Workspace) -> list[Slide]:
     files = iter_slide_files(workspace)
     if not files:
         raise DeckError("slides/ 下没有 .md 文件")
-    return [parse_slide(path, index) for index, path in enumerate(files)]
+    legacy_visual = not is_visual_v1(workspace.theme)
+    return [
+        parse_slide(path, index, legacy_visual=legacy_visual)
+        for index, path in enumerate(files)
+    ]

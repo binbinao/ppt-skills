@@ -1,5 +1,7 @@
 ---
 type: two_column
+composition_role: editorial
+rhythm_role: steady
 title: 把叙事和视觉分开建设
 claim: 内容结构与渲染引擎解耦
 notes: 左栏解释叙事侧，右栏解释工程侧；两边通过 slide 文件接口对接。

@@ -32,4 +32,4 @@
 | [`research`](./research/SKILL.md) | 对照一手来源调研并留下带引用的 Markdown |
 | [`deck-package`](./deck-package/SKILL.md) | 组织 deck 摘要、验证证据与交付风险判断 |
 | [`diagnosing-decks`](./diagnosing-decks/SKILL.md) | 诊断渲染、版式、字体或叙事的坏掉状态 |
-| [`source-visuals`](./source-visuals/SKILL.md) | 检查图片与图表素材的授权、分辨率与诚信 |
+| [`source-visuals`](./source-visuals/SKILL.md) | 图片素材来源、授权、AI 标注与 CREDITS 的单一 owner |
