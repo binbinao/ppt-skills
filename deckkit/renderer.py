@@ -42,6 +42,7 @@ from .layout import (
     annotate_item_height,
     annotate_layout,
     annotate_legend_tops,
+    annotate_marker_top,
     card_grid_layout,
     card_row_layout,
     estimate_paragraph_height,
@@ -426,6 +427,8 @@ def _add_table(
     top: float,
     layout: TableLayout,
     workspace: Workspace,
+    *,
+    content_aware: bool = False,
 ):
     theme = workspace.theme
     colors = theme["colors"]
@@ -448,7 +451,8 @@ def _add_table(
         for c, value in enumerate(row):
             cell = table.cell(r, c)
             cell.margin_left = cell.margin_right = Inches(0.08)
-            cell.margin_top = cell.margin_bottom = Inches(0.04)
+            vertical_margin = 0.08 if content_aware else 0.04
+            cell.margin_top = cell.margin_bottom = Inches(vertical_margin)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             cell.fill.solid()
             if r == 0:
@@ -1109,7 +1113,16 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             available_h,
             content_aware=v1,
         )
-        _add_table(slide, rows, alignments, geometry.margin_x, geometry.content_top, table_layout, workspace)
+        _add_table(
+            slide,
+            rows,
+            alignments,
+            geometry.margin_x,
+            geometry.content_top,
+            table_layout,
+            workspace,
+            content_aware=v1,
+        )
         if footer:
             _add_visual_footer(
                 slide,
@@ -1470,7 +1483,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             _add_marker(
                 slide,
                 layout.split.second_x,
-                row_top + (row_h - layout.badge_d) / 2,
+                annotate_marker_top(row_top, body_size, layout.badge_d),
                 layout.badge_d,
                 item.label,
                 accent,

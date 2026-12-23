@@ -32,7 +32,7 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 
 `visual` v1 工作区中所有 slide 都必须声明 `composition_role` 与 `rhythm_role`；含图片的 slide 还必须声明 `image_role`，`image_grid` 整页共用一个 `image_role`。没有隐式默认角色。缺少 `visual` 的 legacy 工作区保持旧语法，只产生一条 `legacy-visual` warning。下表中的 `ratio`、`variant`、`columns`、`direction`、`image_side`、`image_ratio`、`fit`、`focus`、`scrim`、`align` 仅用于 legacy 工作区；在 v1 工作区写这些字段（包括 `images` 条目的 `focus`）报 `forbidden-slide-field` error。
 
-内容页类型包括 `bullets`、`statement`、`big_number`、`quote`、`two_column`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`、`chart`。`title`、`section`、`closing` 不要求 `claim`。v1 下所有内容页的 `claim` 必须可渲染上屏：`statement` 与 `quote` 以主文本承载 claim，其余类型使用独立 claim 槽位。
+内容页类型包括 `bullets`、`statement`、`big_number`、`quote`、`two_column`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`、`chart`。`title`、`section`、`closing` 不要求 `claim`。v1 下所有内容页的 `claim` 必须可渲染上屏：`statement` 与 `quote` 以主文本承载 claim，其余类型使用独立 claim 槽位。`claim`、卡片正文与 `metrics` 说明中的换行符 `\n` 作为硬换行参与渲染与行数估算，可用于避免词内拆行与孤字尾行。
 
 ## Slide 类型
 
@@ -53,7 +53,7 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `image_annotate` | `title`、`claim`、`image`、`annotations` | `annotations` 为 1 到 5 项列表，每项必填 `x`、`y`（0 到 1，相对于显示图片的位置）与 `text`，可选 `label`（默认按顺序 1、2、3...）；legacy 可选 `caption`、`alt`、`source`、`fit`（默认 `contain`）、`focus`；v1 中 `fit` 来自角色且必须为 `contain`，`focus` 来自 manifest，`alt`、`caption`、`source` 必填；图片在左约 62%，编号图例在右约 38% |
 | `cards` | `title`、`claim` | legacy 可选 `columns: 2\|3\|4`，默认 3；v1 中列数必须等于 `## 卡片标题` 分节数，并由内容推导；v1 `composition_role.flow: vertical` 时渲染为等宽行式卡片（标题在左、正文在右），否则等宽竖卡；v1 可选 `caption`、`source` 渲染为视觉下方页脚；每张卡片一段短说明或最多 2 条 `- ` 要点 |
 | `process` | `title`、`claim` | legacy 可选 `direction: horizontal` 或 `vertical`，默认 `horizontal`；v1 中方向来自 `composition_role.flow`；正文需要 2 到 5 个 `## 步骤标题`，每个步骤下一行短说明 |
-| `metrics` | `title`、`claim` | 正文每行 `- 数值 \| 标签 \| 可选说明`，需要 2 到 4 项；可选 `caption`、`source` |
+| `metrics` | `title`、`claim` | 正文每项以 `- 数值 \| 标签 \| 可选说明` 开头，需要 2 到 4 项；说明可在后续缩进行续写，并按硬换行渲染；可选 `caption`、`source` |
 | `chart` | `title`、`claim` | 可选 `chart: bar` 或 `chart: line`，默认 `bar`（纵向柱状图）；正文必须是数值表格；可选 `caption`、`source`、`unit`、`x_label`、`y_label`、`number_format` |
 | `closing` | `title` | 可选正文；用于结束页 |
 
@@ -269,7 +269,7 @@ notes: 三个指标并排展示，数值最大，标签其次，说明最小。
 - 3 天 | 交付周期 | 从初稿到可交付
 ```
 
-`metrics` 每行写 `- 数值 | 标签 | 可选说明`，需要 2 到 4 项。数值字号取 `sizes.metric`，缺省回退 `sizes.section`；指标卡片内数值块顶部对齐。v1 说明字号取 `sizes.column` 并紧随标签，legacy 使用 `sizes.small` 并锚定在面板底部。数值超过 12 字符给 `metric-too-long` warning，最小字号下仍放不下报 `text-overflow` error。
+`metrics` 每项以 `- 数值 | 标签 | 可选说明` 开头，需要 2 到 4 项；说明需要分行时，在下一行用缩进续写，续行会作为硬换行保留。数值字号取 `sizes.metric`，缺省回退 `sizes.section`；指标卡片内数值块顶部对齐。v1 说明字号取 `sizes.column` 并紧随标签，legacy 使用 `sizes.small` 并锚定在面板底部。数值超过 12 字符给 `metric-too-long` warning，最小字号下仍放不下报 `text-overflow` error。
 
 ## Visual v1 视觉契约
 

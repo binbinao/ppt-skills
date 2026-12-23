@@ -52,6 +52,10 @@ ANNOTATE_TEXT_GAP = 0.48
 ANNOTATE_ITEM_GAP = 0.2
 TABLE_MIN_COL_RATIO = 0.18
 TABLE_MAX_COL_RATIO = 0.55
+TABLE_CELL_PAD_X = 0.16
+TABLE_CELL_PAD_Y = 0.08
+TABLE_CELL_WRAP_SAFETY = 0.1
+ANNOTATE_FIRST_LINE_CENTER_RATIO = 1.03
 
 
 def visual_footer_text(caption: str, source: str) -> str:
@@ -161,20 +165,33 @@ def estimate_table_layout(
         col_widths = tuple(width_in * ratio for ratio in ratios)
     else:
         col_widths = tuple(width_in / ncols for _ in range(ncols))
-    base = min(0.9, available_h / max(len(rows), 1))
-    heights: list[float] = []
-    for row in rows:
-        needed = max(
+    nrows = max(len(rows), 1)
+    base = min(0.9, available_h / max(nrows, 1))
+    vertical_pad = TABLE_CELL_PAD_Y * 2 if content_aware else 0.08
+    horizontal_pad = TABLE_CELL_PAD_X + (TABLE_CELL_WRAP_SAFETY if content_aware else 0.0)
+    needed_heights = [
+        max(
             estimate_paragraph_height(
                 cell,
-                max(col_widths[c] - 0.16, 0.2),
+                max(col_widths[c] - horizontal_pad, 0.2),
                 font_pt,
                 line_factor=line_factor,
             )
-            + 0.08
+            + vertical_pad
             for c, cell in enumerate(row)
         )
-        heights.append(max(base, needed))
+        for row in rows
+    ]
+    if content_aware:
+        needed_total = sum(needed_heights)
+        target_total = max(base * nrows, needed_total)
+        if 0 < needed_total < target_total:
+            extra = target_total - needed_total
+            heights = [needed + extra * needed / needed_total for needed in needed_heights]
+        else:
+            heights = needed_heights
+    else:
+        heights = [max(base, needed) for needed in needed_heights]
     return TableLayout(col_widths=col_widths, row_heights=heights)
 
 
@@ -639,6 +656,12 @@ def annotate_item_height(text: str, text_width: float, font_pt: float) -> float:
     return max(estimate_paragraph_height(text, text_width, font_pt), ANNOTATE_BADGE_D)
 
 
+def annotate_marker_top(row_top: float, font_pt: float, badge_d: float) -> float:
+    """把右侧编号上缘定位到说明首行文字中心。"""
+    first_line_center = font_pt * ANNOTATE_FIRST_LINE_CENTER_RATIO / 72.0
+    return row_top + first_line_center - badge_d / 2.0
+
+
 def annotate_legend_height(texts: list[str], text_width: float, font_pt: float, item_gap: float) -> float:
     if not texts:
         return 0.0
@@ -790,12 +813,14 @@ def char_units(text: str) -> float:
 def estimate_lines(text: str, width_in: float, font_pt: float, prefix_units: float = 0.0) -> int:
     em = font_pt / 72.0
     capacity = width_in / em
+    explicit_lines = text.split("\n")
     if capacity <= 0:
-        return 1
-    units = char_units(text) + prefix_units
-    if units <= 0:
-        return 1
-    return max(1, math.ceil(units / capacity))
+        return max(1, len(explicit_lines))
+    total = 0
+    for index, line in enumerate(explicit_lines):
+        units = char_units(line) + (prefix_units if index == 0 else 0.0)
+        total += max(1, math.ceil(units / capacity)) if units > 0 else 1
+    return total
 
 
 def estimate_paragraph_height(

@@ -159,12 +159,12 @@ class ModelTests(WorkspaceCase):
         metrics = self.write_slide(
             "metrics.md",
             "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n"
-            "- 42 | 指标\n- 18% | 占比 | 说明\n",
+            "- 42 | 指标\n- 18% | 占比 | 说明\n  续行\n",
         )
         slide = parse_slide(metrics, 0)
         self.assertEqual(
             parse_metrics_items(slide.body),
-            [("42", "指标", ""), ("18%", "占比", "说明")],
+            [("42", "指标", ""), ("18%", "占比", "说明\n续行")],
         )
 
     def test_process_and_metrics_reject_invalid_values(self) -> None:
@@ -172,6 +172,7 @@ class ModelTests(WorkspaceCase):
             "---\ntype: process\ntitle: 流程\nclaim: c\nnotes: n\ndirection: up\n---\n## 一\n说明\n",
             "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n- 42\n",
             "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n- 42 | 指标 | 说明 | 多余\n",
+            "---\ntype: metrics\ntitle: 指标\nclaim: c\nnotes: n\n---\n孤立续行\n- 42 | 指标\n",
         )
         for content in invalid_slides:
             path = self.write_slide("broken.md", content)

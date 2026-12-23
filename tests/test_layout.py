@@ -12,6 +12,7 @@ from deckkit.layout import (
     annotate_item_height,
     annotate_layout,
     annotate_legend_tops,
+    annotate_marker_top,
     card_grid_layout,
     card_row_layout,
     char_units,
@@ -38,6 +39,13 @@ class LayoutTests(unittest.TestCase):
         long = estimate_lines("这是一个非常长的句子" * 10, 5.0, 18)
         self.assertEqual(short, 1)
         self.assertGreater(long, 3)
+
+    def test_estimate_lines_counts_explicit_breaks(self) -> None:
+        self.assertEqual(estimate_lines("第一行\n第二行\n第三行", 8.0, 16), 3)
+        self.assertEqual(
+            estimate_lines("一行\n" + "很长的句子" * 8, 3.0, 16),
+            1 + estimate_lines("很长的句子" * 8, 3.0, 16),
+        )
 
     def test_bullets_height_increases_with_items(self) -> None:
         one = estimate_bullets_height([(0, "一个要点")], 10.0, 18)
@@ -68,6 +76,23 @@ class LayoutTests(unittest.TestCase):
         self.assertAlmostEqual(sum(aware.col_widths), 9.0)
         self.assertTrue(all(width >= 9.0 * 0.18 - 1e-6 for width in aware.col_widths))
 
+    def test_table_layout_content_aware_redistributes_row_heights(self) -> None:
+        rows = [
+            ["范围", "说明"],
+            ["一行", "单行内容"],
+            ["三行", "第一行\n第二行\n第三行"],
+            ["一行", "单行内容"],
+        ]
+        aware = estimate_table_layout(rows, 9.0, 16, 4.0, content_aware=True)
+        self.assertAlmostEqual(aware.total_height, 3.6)
+        self.assertGreater(aware.row_heights[2], aware.row_heights[1])
+        self.assertGreater(aware.row_heights[2], aware.row_heights[0])
+
+    def test_table_layout_content_aware_reserves_wrap_safety(self) -> None:
+        rows = [["标题"], ["一二三四五六七八"]]
+        layout = estimate_table_layout(rows, 2.0, 16, 1.1, content_aware=True)
+        self.assertGreater(layout.row_heights[1], 0.55)
+
     def test_card_row_layout_stacks_full_width_rows(self) -> None:
         geometry = geometry_from_theme({})
         layout = card_row_layout(geometry, 4, footer_h=0.352)
@@ -93,6 +118,11 @@ class LayoutTests(unittest.TestCase):
 
     def test_annotate_legend_tops_follow_markers_and_avoid_overlap(self) -> None:
         self.assertGreaterEqual(ANNOTATE_TEXT_GAP, ANNOTATE_BADGE_D + 0.12)
+        marker_top = annotate_marker_top(2.0, 18.0, ANNOTATE_BADGE_D)
+        self.assertAlmostEqual(
+            marker_top + ANNOTATE_BADGE_D / 2,
+            2.0 + 18.0 * 1.03 / 72.0,
+        )
         layout = annotate_layout(geometry_from_theme({}), 0.0)
         self.assertGreaterEqual(layout.text_width, 4.1)
         texts = ["短说明", "短说明", "短说明"]

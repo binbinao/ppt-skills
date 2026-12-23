@@ -568,14 +568,19 @@ def parse_process_steps(body: str) -> list[tuple[str, str]]:
 
 
 def parse_metrics_items(body: str) -> list[tuple[str, str, str]]:
-    """把 metrics 正文解析为 (数值, 标签, 可选说明) 列表。"""
+    """把 metrics 正文解析为 (数值, 标签, 可选说明) 列表；说明可用续行换行。"""
     items: list[tuple[str, str, str]] = []
     for line in body.splitlines():
         if not line.strip():
             continue
         match = re.match(r"^\s*-\s+(.*)$", line)
         if not match:
-            raise ValueError("metrics 正文每行必须写成 `- 数值 | 标签 | 可选说明`")
+            if not items:
+                raise ValueError("metrics 正文必须以 `- 数值 | 标签 | 可选说明` 开头")
+            value, label, note = items[-1]
+            continuation = line.strip()
+            items[-1] = (value, label, f"{note}\n{continuation}" if note else continuation)
+            continue
         parts = [part.strip() for part in match.group(1).split("|")]
         if len(parts) not in (2, 3):
             raise ValueError("metrics 每行需要 2 或 3 列：数值 | 标签 | 可选说明")
