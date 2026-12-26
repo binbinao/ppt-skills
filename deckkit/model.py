@@ -196,6 +196,14 @@ class Slide:
     def subtitle(self) -> str:
         return str(self.meta.get("subtitle", "") or "")
 
+    @property
+    def hidden(self) -> bool:
+        return bool(self.meta.get("hidden", False))
+
+    @property
+    def dark(self) -> bool:
+        return bool(self.meta.get("dark", False))
+
     def value(self, key: str, default: Any = None) -> Any:
         return self.meta.get(key, default)
 
@@ -395,6 +403,22 @@ def parse_bullets(body: str) -> list[tuple[int, str]]:
         level = 1 if indent >= 2 else 0
         items.append((level, match.group(2).strip()))
     return items
+
+BOLD_RE = re.compile(r"\*\*([^*]+(?:\*(?!\*)[^*]*)*)\*\*")
+
+
+def parse_inline(text: str) -> list[tuple[str, bool]]:
+    """把 **加粗** 片段拆成 (text, bold) 序列；不成对的 ** 按普通文本保留。"""
+    parts: list[tuple[str, bool]] = []
+    pos = 0
+    for match in BOLD_RE.finditer(text):
+        if match.start() > pos:
+            parts.append((text[pos : match.start()], False))
+        parts.append((match.group(1), True))
+        pos = match.end()
+    if pos < len(text):
+        parts.append((text[pos:], False))
+    return parts
 
 
 def is_bullet_body(body: str) -> bool:
@@ -738,6 +762,11 @@ def parse_slide(path: Path, index: int, *, legacy_visual: bool = True) -> Slide:
 
 def _validate_slide(slide: Slide, *, legacy_visual: bool = True) -> None:
     path, t = slide.path, slide.type
+    for key in ("hidden", "dark"):
+        if key in slide.meta and not isinstance(slide.meta[key], bool):
+            raise SlideError(path, f"{key} 字段必须是 true 或 false")
+    if slide.dark and t != "section":
+        raise SlideError(path, "dark 只适用于 type section")
     if t in {
         "title",
         "section",
@@ -789,9 +818,13 @@ def _validate_slide(slide: Slide, *, legacy_visual: bool = True) -> None:
         if chart_kind not in {"bar", "line"}:
             raise SlideError(path, "chart 字段只能是 bar 或 line")
         try:
-            parse_chart_data(slide.body)
+            categories, _ = parse_chart_data(slide.body)
         except ValueError as exc:
             raise SlideError(path, str(exc)) from exc
+        if slide.value("highlight") is not None:
+            highlight = str(slide.value("highlight"))
+            if highlight not in categories:
+                raise SlideError(path, f"highlight 类别 {highlight!r} 不在图表类别 {categories!r} 中")
     if t == "image":
         if not slide.value("image"):
             raise SlideError(path, "type image 需要 image 字段（相对工作区根的路径）")

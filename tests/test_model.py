@@ -20,6 +20,7 @@ from deckkit.model import (
     parse_chart_data_spec,
     parse_metrics_items,
     parse_process_steps,
+    parse_inline,
     parse_sections,
     parse_slide,
     parse_table,
@@ -267,6 +268,45 @@ class ModelTests(WorkspaceCase):
             config.write_text(original.rstrip() + "\nchecks:\n  " + extra, encoding="utf-8")
             with self.assertRaises(DeckError):
                 load_workspace(self.root)
+    def test_parse_inline_bold(self) -> None:
+        self.assertEqual(parse_inline("前 **加粗** 后"), [("前 ", False), ("加粗", True), (" 后", False)])
+
+    def test_parse_inline_unpaired_asterisks_stay_literal(self) -> None:
+        self.assertEqual(parse_inline("只有 ** 一半"), [("只有 ** 一半", False)])
+
+    def test_parse_inline_adjacent_bold(self) -> None:
+        self.assertEqual(parse_inline("**a**b**c**"), [("a", True), ("b", False), ("c", True)])
+
+    def test_hidden_slide_parses(self) -> None:
+        path = self.write_slide(
+            "02-bullets.md",
+            "---\ntype: bullets\ntitle: t\nclaim: c\nnotes: n\nhidden: true\n---\n- a\n",
+        )
+        self.assertTrue(parse_slide(path, 0).hidden)
+
+    def test_dark_only_allowed_on_section(self) -> None:
+        path = self.write_slide(
+            "02-bullets.md",
+            "---\ntype: bullets\ntitle: t\nclaim: c\nnotes: n\ndark: true\n---\n- a\n",
+        )
+        with self.assertRaises(SlideError):
+            parse_slide(path, 0)
+
+    def test_hidden_must_be_boolean(self) -> None:
+        path = self.write_slide(
+            "02-bullets.md",
+            "---\ntype: bullets\ntitle: t\nclaim: c\nnotes: n\nhidden: 是\n---\n- a\n",
+        )
+        with self.assertRaises(SlideError):
+            parse_slide(path, 0)
+
+    def test_chart_highlight_must_be_category(self) -> None:
+        path = self.write_slide(
+            "02-bullets.md",
+            "---\ntype: chart\ntitle: t\nclaim: c\nnotes: n\nhighlight: 不存在\n---\n| 类别 | 数值 |\n| --- | --- |\n| A | 1 |\n",
+        )
+        with self.assertRaises(SlideError):
+            parse_slide(path, 0)
 
 
 if __name__ == "__main__":

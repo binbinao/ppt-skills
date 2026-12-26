@@ -8,7 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image
+from lxml import etree
 from pptx import Presentation
+from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN
 
 from deckkit.model import load_workspace
@@ -180,6 +182,88 @@ class RendererTests(WorkspaceCase):
         two_column_texts = [shape.text_frame.text for shape in prs.slides[3].shapes if shape.has_text_frame]
         for text in ("左侧", "右侧", "要点一", "要点二"):
             self.assertTrue(any(text in item for item in two_column_texts), text)
+    def test_bold_runs_in_bullets(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: bullets\ntitle: 加粗\nclaim: 加粗词更醒目\nnotes: n\n---\n- 普通 **加粗词** 结尾\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        boxes = [shape for shape in prs.slides[1].shapes if shape.has_text_frame and "普通" in shape.text_frame.text]
+        self.assertEqual(len(boxes), 1)
+        runs = [(run.text, run.font.bold) for paragraph in boxes[0].text_frame.paragraphs for run in paragraph.runs]
+        self.assertIn(("加粗词", True), runs)
+        self.assertIn(("普通 ", False), runs)
+        self.assertIn(("• ", False), runs)
+
+    def test_bold_in_table_cells(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: table\ntitle: 表格加粗\nclaim: 数字加粗\nnotes: n\n---\n| 文件 | 作用 |\n| --- | --- |\n| BRIEF.md | **受众** 与目标 |\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        table_shape = next(shape for shape in prs.slides[1].shapes if shape.has_table)
+        runs = [(run.text, run.font.bold) for run in table_shape.table.cell(1, 1).text_frame.paragraphs[0].runs]
+        self.assertIn(("受众", True), runs)
+
+    def test_hidden_slide_marked_and_unnumbered(self) -> None:
+        self.write_slide(
+            "08-appendix.md",
+            "---\ntype: closing\ntitle: 附录\nnotes: 备答\nhidden: true\n---\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        self.assertEqual(len(prs.slides), 8)
+        self.assertEqual(prs.slides[7].element.get("show"), "0")
+        self.assertIsNone(prs.slides[6].element.get("show"))
+        texts = [shape.text_frame.text for shape in prs.slides[7].shapes if shape.has_text_frame]
+        self.assertFalse(any("/ 8" in text for text in texts))
+
+    def test_dark_section_colors(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: section\ntitle: 暗色章节\ndark: true\nnotes: n\n---\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        slide = prs.slides[1]
+        self.assertEqual(str(slide.background.fill.fore_color.rgb), "111827")
+        title_shape = next(
+            shape for shape in slide.shapes if shape.has_text_frame and "暗色章节" in shape.text_frame.text
+        )
+        self.assertEqual(title_shape.text_frame.paragraphs[0].runs[0].font.color.rgb, RGBColor(0xFF, 0xFF, 0xFF))
+
+    def test_chart_highlight_line_points(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: chart\ntitle: 折线高亮\nclaim: B 是转折点\nnotes: n\nchart: line\nhighlight: B\n---\n| 类别 | 数值 |\n| --- | --- |\n| A | 1 |\n| B | 4 |\n| C | 2 |\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        chart_shape = next(shape for shape in prs.slides[1].shapes if shape.has_chart)
+        series = chart_shape.chart.series[0]
+        self.assertEqual(str(series.format.line.color.rgb), "4B5563")
+        self.assertEqual(str(series.points[1].format.fill.fore_color.rgb), "2563EB")
+        self.assertIsNone(series.points[0].format.fill.type)
+        marker = series._element.get_or_add_dPt_for_point(1).get_or_add_marker()
+        self.assertIn("2563EB", etree.tostring(marker).decode())
+
+    def test_chart_highlight_points(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: chart\ntitle: 高亮\nclaim: B 是重点\nnotes: n\nhighlight: B\n---\n| 类别 | 数值 |\n| --- | --- |\n| A | 1 |\n| B | 4 |\n| C | 2 |\n",
+        )
+        result = build_deck(load_workspace(self.root))
+        prs = Presentation(str(result.path))
+        chart_shape = next(shape for shape in prs.slides[1].shapes if shape.has_chart)
+        series = chart_shape.chart.series[0]
+        self.assertEqual(str(series.format.fill.fore_color.rgb), "4B5563")
+        colors = [
+            None if point.format.fill.type is None else str(point.format.fill.fore_color.rgb)
+            for point in series.points
+        ]
+        self.assertEqual(colors, [None, "2563EB", None])
 
     @unittest.skipUnless(shutil.which("soffice") and shutil.which("pdftoppm"), "需要 LibreOffice 与 poppler")
     def test_preview_renders_pngs(self) -> None:

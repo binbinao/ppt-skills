@@ -80,7 +80,7 @@ def render_preview(pptx_path: Path, dpi: int = 100, out_dir: Path | None = None)
             f"-env:UserInstallation=file://{profile}",
             "--headless",
             "--convert-to",
-            "pdf",
+            'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":true}}',
             "--outdir",
             str(out),
             str(pptx_path),

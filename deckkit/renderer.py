@@ -81,6 +81,7 @@ from .model import (
     load_slides,
     parse_bullets,
     parse_chart_data_spec,
+    parse_inline,
     parse_metrics_items,
     parse_process_steps,
     parse_sections,
@@ -153,6 +154,7 @@ def _add_text(
     anchor=MSO_ANCHOR.TOP,
     line_spacing: float = 1.15,
     space_after: float = 0,
+    inline: bool = False,
 ):
     box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
     frame = box.text_frame
@@ -167,9 +169,15 @@ def _add_text(
         paragraph.line_spacing = line_spacing
         if space_after:
             paragraph.space_after = Pt(space_after)
-        run = paragraph.add_run()
-        run.text = line
-        _set_font(run, font_name, size, color, bold=bold, italic=italic)
+        if inline:
+            for seg_text, seg_bold in parse_inline(line):
+                run = paragraph.add_run()
+                run.text = seg_text
+                _set_font(run, font_name, size, color, bold=bold or seg_bold, italic=italic)
+        else:
+            run = paragraph.add_run()
+            run.text = line
+            _set_font(run, font_name, size, color, bold=bold, italic=italic)
     return box
 
 
@@ -212,10 +220,15 @@ def _add_bullets(
         ppr = paragraph._p.get_or_add_pPr()
         ppr.set("marL", str(int(Inches(0.35 * min(level, 1)))))
         ppr.set("indent", str(int(-Inches(0.25))))
-        run = paragraph.add_run()
+        bullet_size = max(size - 2 * min(level, 1), min_font_pt)
         prefix = "• " if level == 0 else "– "
-        run.text = prefix + text
-        _set_font(run, font_name, max(size - 2 * min(level, 1), min_font_pt), color, bold=False)
+        prefix_run = paragraph.add_run()
+        prefix_run.text = prefix
+        _set_font(prefix_run, font_name, bullet_size, color, bold=False)
+        for seg_text, seg_bold in parse_inline(text):
+            run = paragraph.add_run()
+            run.text = seg_text
+            _set_font(run, font_name, bullet_size, color, bold=seg_bold)
     return box
 
 
@@ -468,9 +481,10 @@ def _add_table(
             frame.word_wrap = True
             paragraph = frame.paragraphs[0]
             paragraph.alignment = alignments_map.get(alignments[c], PP_ALIGN.LEFT)
-            run = paragraph.add_run()
-            run.text = value
-            _set_font(run, fonts["body"], font_size, fg, bold=bold)
+            for seg_text, seg_bold in parse_inline(value):
+                run = paragraph.add_run()
+                run.text = seg_text
+                _set_font(run, fonts["body"], font_size, fg, bold=bold or seg_bold)
     return shape
 
 
@@ -519,15 +533,39 @@ def _add_chart(slide, data: Slide, left: float, top: float, width: float, height
         chart.legend.font.size = Pt(float(sizes["small"]))
     chart.font.size = Pt(float(sizes["small"]))
     chart.font.name = fonts["body"]
-    palette = colors.get("series") or [colors["accent"]]
-    for index, series in enumerate(chart.series):
-        color = _rgb(palette[index % len(palette)])
-        if kind == "bar":
-            series.format.fill.solid()
-            series.format.fill.fore_color.rgb = color
-        else:
-            series.format.line.color.rgb = color
-            series.format.line.width = Pt(2.5)
+    highlight = str(data.value("highlight", "") or "").strip()
+    if highlight:
+        neutral = _rgb(colors["muted"])
+        accent_rgb = _rgb(colors["accent"])
+        for series in chart.series:
+            if kind == "bar":
+                series.format.fill.solid()
+                series.format.fill.fore_color.rgb = neutral
+            else:
+                series.format.line.color.rgb = neutral
+                series.format.line.width = Pt(2.5)
+            for idx, point in enumerate(series.points):
+                if idx < len(categories) and categories[idx] == highlight:
+                    if kind == "bar":
+                        point.format.fill.solid()
+                        point.format.fill.fore_color.rgb = accent_rgb
+                    else:
+                        point.format.line.color.rgb = accent_rgb
+                        point.format.fill.solid()
+                        point.format.fill.fore_color.rgb = accent_rgb
+                        point.marker.format.fill.solid()
+                        point.marker.format.fill.fore_color.rgb = accent_rgb
+                        point.marker.format.line.color.rgb = accent_rgb
+    else:
+        palette = colors.get("series") or [colors["accent"]]
+        for index, series in enumerate(chart.series):
+            color = _rgb(palette[index % len(palette)])
+            if kind == "bar":
+                series.format.fill.solid()
+                series.format.fill.fore_color.rgb = color
+            else:
+                series.format.line.color.rgb = color
+                series.format.line.width = Pt(2.5)
     plot = chart.plots[0]
     try:
         if kind == "bar":
@@ -744,12 +782,22 @@ def _add_header(
         _add_claim_slot(slide, claim, geometry, workspace)
 
 
-def _add_footer(slide, index: int, total: int, geometry: Geometry, workspace: Workspace) -> None:
+def _add_footer(
+    slide,
+    page_label: str | None,
+    geometry: Geometry,
+    workspace: Workspace,
+    *,
+    on_dark: bool = False,
+) -> None:
+    if not page_label:
+        return
     theme = workspace.theme
     colors = theme["colors"]
     fonts = theme["fonts"]
     sizes = theme["sizes"]
     deck_title = workspace.config.title or workspace.config.name
+    footer_color = _rgb(colors["on_section"] if on_dark else colors["muted"])
     _add_text(
         slide,
         geometry.margin_x,
@@ -759,7 +807,7 @@ def _add_footer(slide, index: int, total: int, geometry: Geometry, workspace: Wo
         deck_title,
         font_name=fonts["body"],
         size=float(sizes["small"]),
-        color=_rgb(colors["muted"]),
+        color=footer_color,
     )
     _add_text(
         slide,
@@ -767,15 +815,21 @@ def _add_footer(slide, index: int, total: int, geometry: Geometry, workspace: Wo
         geometry.footer_y,
         geometry.content_w * 0.22,
         0.3,
-        f"{index + 1} / {total}",
+        page_label,
         font_name=fonts["body"],
         size=float(sizes["small"]),
-        color=_rgb(colors["muted"]),
+        color=footer_color,
         align=PP_ALIGN.RIGHT,
     )
 
 
-def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace, geometry: Geometry) -> None:
+def _render_slide(
+    prs,
+    data: Slide,
+    workspace: Workspace,
+    geometry: Geometry,
+    page_label: str | None,
+) -> None:
     theme = workspace.theme
     colors = theme["colors"]
     fonts = theme["fonts"]
@@ -870,6 +924,16 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             )
 
     elif kind == "section":
+        dark = data.dark
+        if dark:
+            fill = slide.background.fill
+            fill.solid()
+            fill.fore_color.rgb = _rgb(colors["section_bg"])
+            title_color = _rgb(colors["on_section"])
+            subtitle_color = _rgb(colors["on_section"])
+        else:
+            title_color = text_color
+            subtitle_color = muted
         _add_rect(slide, geometry.margin_x, geometry.title_top + 0.25, 1.0, 0.1, accent)
         _add_text(
             slide,
@@ -880,7 +944,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             data.title,
             font_name=fonts["heading"],
             size=float(sizes["section"]),
-            color=text_color,
+            color=title_color,
             bold=True,
             line_spacing=1.05,
         )
@@ -894,9 +958,9 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 data.subtitle,
                 font_name=fonts["body"],
                 size=float(sizes["subtitle"]),
-                color=muted,
+                color=subtitle_color,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace, on_dark=dark)
 
     elif kind == "bullets":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -912,7 +976,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             color=text_color,
             min_font_pt=workspace.config.min_font_pt,
         )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "statement":
         _add_rect(slide, geometry.margin_x, 0.4, 0.6, 0.06, accent)
@@ -943,8 +1007,9 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 size=float(sizes["body"]),
                 color=muted,
                 align=PP_ALIGN.CENTER,
+                inline=True,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "big_number":
         _add_header(slide, data.title or str(data.value("label")), geometry, workspace, claim=data.claim)
@@ -970,7 +1035,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             note_color=muted,
             fonts=fonts,
         )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "quote":
         _add_header(slide, data.title or "引述", geometry, workspace)
@@ -1001,7 +1066,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 size=float(sizes["body"]),
                 color=muted,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "two_column":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -1096,7 +1161,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "table":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -1132,7 +1197,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "image":
         if data.title:
@@ -1172,7 +1237,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "image_full":
         image_path = Path(str(data.value("image")))
@@ -1418,7 +1483,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "image_annotate":
         _add_image_header(slide, data, geometry, workspace)
@@ -1513,7 +1578,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "chart":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -1540,7 +1605,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "image_text":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -1618,7 +1683,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
             min_font_pt=workspace.config.min_font_pt,
             anchor=MSO_ANCHOR.MIDDLE,
         )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "cards":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -1773,7 +1838,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "process":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -1923,7 +1988,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "metrics":
         _add_header(slide, data.title, geometry, workspace, claim=data.claim)
@@ -1989,7 +2054,7 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 workspace,
                 height=footer_text_for(footer, geometry.content_w) if v1 else None,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     elif kind == "closing":
         _add_rect(slide, geometry.margin_x, 2.3, 1.0, 0.1, accent)
@@ -2018,10 +2083,11 @@ def _render_slide(prs, data: Slide, index: int, total: int, workspace: Workspace
                 size=float(sizes["subtitle"]),
                 color=muted,
             )
-        _add_footer(slide, index, total, geometry, workspace)
+        _add_footer(slide, page_label, geometry, workspace)
 
     if data.notes:
         slide.notes_slide.notes_text_frame.text = data.notes
+    return slide
 
 
 def build_deck(workspace: Workspace) -> BuildResult:
@@ -2030,13 +2096,23 @@ def build_deck(workspace: Workspace) -> BuildResult:
     geometry = geometry_from_theme(workspace.theme)
     prs.slide_width = Inches(geometry.slide_w)
     prs.slide_height = Inches(geometry.slide_h)
-    total = len(slides)
-    for index, data in enumerate(slides):
-        _render_slide(prs, data, index, total, workspace, geometry)
+    visible_count = sum(1 for data in slides if not data.hidden)
+    labels: list[str | None] = []
+    visible_position = 0
+    for data in slides:
+        if data.hidden:
+            labels.append(None)
+        else:
+            visible_position += 1
+            labels.append(f"{visible_position} / {visible_count}")
+    for data, page_label in zip(slides, labels):
+        slide = _render_slide(prs, data, workspace, geometry, page_label)
+        if data.hidden:
+            slide.element.set("show", "0")
 
     out_dir = workspace.root / workspace.config.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     safe_name = re.sub(r"[^\w.-]+", "-", workspace.config.name).strip("-") or "deck"
     out_path = out_dir / f"{safe_name}.pptx"
     prs.save(out_path)
-    return BuildResult(path=out_path, slide_count=total)
+    return BuildResult(path=out_path, slide_count=len(slides))

@@ -29,10 +29,16 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `composition_role` | v1 必填 | 引用 `theme.yaml` 的 `visual.composition_roles`；决定图片侧、分栏偏置、密度、重量与部分 surface/flow |
 | `rhythm_role` | v1 必填 | 引用 `theme.yaml` 的 `visual.rhythm_roles`；决定页面权重与节奏 beat |
 | `image_role` | v1 图片页必填 | 引用 `theme.yaml` 的 `visual.image_roles`；决定图片 `fit`、`styles`、`frame` 与 `overlay` |
+| `hidden` | 否 | `true` 时该页仍渲染进 pptx，但不计入页数上限，放映时跳过且无页脚页码；默认 `false` |
+| `dark` | 否 | 仅 `section` 可用；`true` 时章节页使用暗色背景与 `on_section` 文本色 |
 
 `visual` v1 工作区中所有 slide 都必须声明 `composition_role` 与 `rhythm_role`；含图片的 slide 还必须声明 `image_role`，`image_grid` 整页共用一个 `image_role`。没有隐式默认角色。缺少 `visual` 的 legacy 工作区保持旧语法，只产生一条 `legacy-visual` warning。下表中的 `ratio`、`variant`、`columns`、`direction`、`image_side`、`image_ratio`、`fit`、`focus`、`scrim`、`align` 仅用于 legacy 工作区；在 v1 工作区写这些字段（包括 `images` 条目的 `focus`）报 `forbidden-slide-field` error。
 
 内容页类型包括 `bullets`、`statement`、`big_number`、`quote`、`two_column`、`table`、`image`、`image_text`、`image_full`、`image_grid`、`image_annotate`、`cards`、`process`、`metrics`、`chart`。`title`、`section`、`closing` 不要求 `claim`。v1 下所有内容页的 `claim` 必须可渲染上屏：`statement` 与 `quote` 以主文本承载 claim，其余类型使用独立 claim 槽位。`claim`、卡片正文与 `metrics` 说明中的换行符 `\n` 作为硬换行参与渲染与行数估算，可用于避免词内拆行与孤字尾行。
+
+### 内联加粗
+
+`bullets`（含 `two_column` 分栏）要点、`statement` 正文补充说明与 `table` 单元格支持 `**加粗**`，其余文本按普通字重渲染。不成对的 `**` 原样保留。加粗只改变字重，不引入颜色，颜色仍由 theme token 控制。
 
 ## Slide 类型
 
@@ -54,7 +60,7 @@ Frontmatter 与正文之间用 `---` 分隔。frontmatter 必须是 YAML mapping
 | `cards` | `title`、`claim` | legacy 可选 `columns: 2\|3\|4`，默认 3；v1 中列数必须等于 `## 卡片标题` 分节数，并由内容推导；v1 `composition_role.flow: vertical` 时渲染为等宽行式卡片（标题在左、正文在右），否则等宽竖卡；v1 可选 `caption`、`source` 渲染为视觉下方页脚；每张卡片一段短说明或最多 2 条 `- ` 要点 |
 | `process` | `title`、`claim` | legacy 可选 `direction: horizontal` 或 `vertical`，默认 `horizontal`；v1 中方向来自 `composition_role.flow`；正文需要 2 到 5 个 `## 步骤标题`，每个步骤下一行短说明 |
 | `metrics` | `title`、`claim` | 正文每项以 `- 数值 \| 标签 \| 可选说明` 开头，需要 2 到 4 项；说明可在后续缩进行续写，并按硬换行渲染；可选 `caption`、`source` |
-| `chart` | `title`、`claim` | 可选 `chart: bar` 或 `chart: line`，默认 `bar`（纵向柱状图）；正文必须是数值表格；可选 `caption`、`source`、`unit`、`x_label`、`y_label`、`number_format` |
+| `chart` | `title`、`claim` | 可选 `chart: bar` 或 `chart: line`，默认 `bar`（纵向柱状图）；可选 `highlight` 指定高亮类别，存在时该类别用 accent 色、其余类别用 muted 色；正文必须是数值表格；可选 `caption`、`source`、`unit`、`x_label`、`y_label`、`number_format` |
 | `closing` | `title` | 可选正文；用于结束页 |
 
 ### 表格示例
@@ -483,13 +489,13 @@ v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报�
 | 区块 | 字段 | 说明 |
 | --- | --- | --- |
 | `slide_size` | `width`、`height` | 单位 inch，默认 13.333 × 7.5 |
-| `colors` | `background`、`surface`、`text`、`muted`、`accent`、`on_accent`、`scrim`、`on_scrim`、`border`、`series` | `#RGB` 或 `#RRGGBB`；`border` 默认 `#E2E8F0`，`scrim` 默认 `#111827`，`on_scrim` 默认 `#FFFFFF`；旧主题缺省这两个 token 时自动使用默认值 |
+| `colors` | `background`、`surface`、`text`、`muted`、`accent`、`on_accent`、`scrim`、`on_scrim`、`border`、`series` | `#RGB` 或 `#RRGGBB`；`border` 默认 `#E2E8F0`，`scrim` 默认 `#111827`，`on_scrim` 默认 `#FFFFFF`；旧主题缺省这两个 token 时自动使用默认值；`section_bg`、`on_section` 可选，仅在 `section` 使用 `dark: true` 时要求提供 |
 | `layout` | `margin_x`、`gap`、`card_gap`、`card_padding`、`card_radius` | 单位 inch，默认依次为 `0.7`、`0.5`、`0.35`、`0.3`、`0.12`；缺省 token 自动使用默认值，非正数或非数值报 `invalid-layout` error |
 | `fonts` | `heading`、`body` | 字体名，必须本机可用 |
 | `sizes` | `title`、`subtitle`、`section`、`statement`、`label`、`body`、`column`、`table`、`small`、`metric` | 字号，单位 pt；`table` 可选，缺省回退 `column` |
 | `visual` | `version`、`image_roles`、`composition_roles`、`rhythm_roles`、`rhythm_rules` | 可选；存在即启用 visual v1 严格模式，完整 schema 与规则见上文 `Visual v1 视觉契约` |
 
-颜色对比度要求：`text` 对 `background` ≥ 4.5:1，`muted` 对 `background` ≥ 4.5:1，`on_accent` 对 `accent` ≥ 4.5:1，`on_scrim` 对 `scrim` ≥ 4.5:1，`accent` 对 `background` ≥ 3:1。`border` 只校验十六进制格式，不参与文本对比度检查。
+颜色对比度要求：`text` 对 `background` ≥ 4.5:1，`muted` 对 `background` ≥ 4.5:1，`on_accent` 对 `accent` ≥ 4.5:1，`on_scrim` 对 `scrim` ≥ 4.5:1，`accent` 对 `background` ≥ 3:1。`border` 只校验十六进制格式，不参与文本对比度检查。启用 dark section 时：`on_section` 对 `section_bg` ≥ 4.5:1，`accent` 对 `section_bg` ≥ 3:1。
 
 ## 确定性检查一览
 
@@ -523,7 +529,12 @@ v1 的 warning 包括 `legacy-visual`（无 `visual` 的 legacy 工作区只报�
 - visual v1：`visual.version` 非 1、角色缺失或未知、角色字段缺失/未知/越界、slide 使用禁止视觉字段、`image_role` 与版式硬约束冲突、manifest 缺失条目或未知 key、图片 `style` 不匹配角色 `styles`、图片页 `alt`/`caption`/`source` 缺失、`image_grid` 来源混用或全缺、`source` 内部路径、`image_full` 安全区溢出与合成对比度低于 4.5:1、独立 claim 槽位超过 2 行或槽位高度
 - visual v1 warning：`legacy-visual`（每个 legacy workspace 一次）、`image_grid` 未填满行、rhythm weight 组合警告、图片页比例/连续图片页/连续 peak/连续文字页/低密度比例超过 `visual.rhythm_rules` 阈值
 
-估算基于 `deckkit/layout.py` 的几何与字符宽度模型，使用与渲染器一致的区域尺寸；表格列宽与行高由检查器与渲染器共用 `estimate_table_layout`，v1 按 `sqrt(字符宽度)` 权重分配列宽并限制在 18% 到 55%。`deckkit check` 不检查字体是否本机可用，字体可用性由 `setup-deck-skills` 与工作区初始化验证。
+- `dark: true` 的 section 缺少 `section_bg` 或 `on_section`，或这两组对比度不足
+- `hidden` 页不计入 `max_slides` 或 `ceil(duration_min * 2)` 上限
+- `highlight` 不在图表类别中（parse error）
+- 本机未检测到 theme 字体（`font-missing` warning，不阻塞）
+
+估算基于 `deckkit/layout.py` 的几何与字符宽度模型，使用与渲染器一致的区域尺寸；表格列宽与行高由检查器与渲染器共用 `estimate_table_layout`，v1 按 `sqrt(字符宽度)` 权重分配列宽并限制在 18% 到 55%。字体可用性由 `deckkit check` 以 `font-missing` warning 提示，工作区初始化时由 `setup-deck-skills` 做严格验证。
 
 ## 命令
 
@@ -534,6 +545,8 @@ deckkit build [dir]     # 检查通过后生成 dist/<name>.pptx
 deckkit render [dir]    # 构建并生成 PDF 与 dist/png/slide-*.png
 deckkit image ...       # 搜索、下载、生成或导入图片并登记 CREDITS
 ```
+
+`deckkit render` 的 PDF 与 PNG 包含 hidden 页（供审查）；生成的 pptx 放映时跳过 hidden 页。
 
 退出码：`check` 有 error 时为 1；`build` 与 `render` 在检查失败时为 2；缺少 LibreOffice 或 poppler 时 `render` 返回 2。
 

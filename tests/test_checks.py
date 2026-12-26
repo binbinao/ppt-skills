@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from deckkit.checks import check_workspace, contrast_ratio, has_errors
 from deckkit.model import DeckError, load_workspace
@@ -435,6 +436,64 @@ class ChecksTests(WorkspaceCase):
 
     def test_parse_error_reported(self) -> None:
         self.write_slide("02-bullets.md", "---\ntype: nope\n---\n")
+        issues = self._issues()
+        self.assertTrue(any(i.code == "parse-error" and i.path == "slides/02-bullets.md" for i in issues))
+
+    def test_hidden_slides_do_not_count_toward_max(self) -> None:
+        config = self.root / "deck.yaml"
+        config.write_text(config.read_text(encoding="utf-8").replace("max_slides: 20", "max_slides: 7"), encoding="utf-8")
+        self.write_slide(
+            "08-appendix.md",
+            "---\ntype: closing\ntitle: 附录\nnotes: 备答页\nhidden: true\n---\n",
+        )
+        self.assertNotIn("too-many-slides", self._codes())
+        self.replace_slide("08-appendix.md", "hidden: true\n", "")
+        self.assertIn("too-many-slides", self._codes())
+
+    def test_dark_section_without_tokens_fails(self) -> None:
+        theme = self.root / "theme.yaml"
+        theme.write_text(
+            theme.read_text(encoding="utf-8").replace('  section_bg: "#111827"\n  on_section: "#FFFFFF"\n', ""),
+            encoding="utf-8",
+        )
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: section\ntitle: 暗色章节\ndark: true\nnotes: n\n---\n",
+        )
+        self.assertIn("invalid-color", self._codes())
+
+    def test_dark_section_with_tokens_passes(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: section\ntitle: 暗色章节\ndark: true\nnotes: n\n---\n",
+        )
+        codes = self._codes()
+        self.assertNotIn("invalid-color", codes)
+        self.assertNotIn("low-contrast", codes)
+
+    def test_dark_section_low_contrast_fails(self) -> None:
+        theme = self.root / "theme.yaml"
+        theme.write_text(
+            theme.read_text(encoding="utf-8").replace('on_section: "#FFFFFF"', 'on_section: "#111827"'),
+            encoding="utf-8",
+        )
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: section\ntitle: 暗色章节\ndark: true\nnotes: n\n---\n",
+        )
+        self.assertIn("low-contrast", self._codes())
+
+    def test_missing_font_warns_only(self) -> None:
+        with patch("deckkit.fontscan.available_fonts", return_value={"arial"}):
+            issues = self._issues()
+        self.assertTrue(any(i.code == "font-missing" and i.severity == "warning" for i in issues))
+        self.assertFalse(has_errors(issues))
+
+    def test_chart_highlight_not_a_category_is_parse_error(self) -> None:
+        self.write_slide(
+            "02-bullets.md",
+            "---\ntype: chart\ntitle: 高亮\nclaim: c\nnotes: n\nhighlight: 没有\n---\n| 类别 | 数值 |\n| --- | --- |\n| A | 1 |\n",
+        )
         issues = self._issues()
         self.assertTrue(any(i.code == "parse-error" and i.path == "slides/02-bullets.md" for i in issues))
 

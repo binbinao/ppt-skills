@@ -19,6 +19,9 @@ colors:
   on_accent: "#FFFFFF"
   scrim: "#111827"
   on_scrim: "#FFFFFF"
+  # section 类型 dark: true 时使用；对比度要求与其余颜色一致
+  section_bg: "#111827"
+  on_section: "#FFFFFF"
   series:
     - "#2563EB"
     - "#0EA5E9"

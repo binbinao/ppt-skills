@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 from PIL import Image, ImageOps
 
+from . import fontscan
 from .credits import CREDITS_REL, CreditsError, load_credits, validate_manifest
 from .images import SUPPORTED_FORMATS, ImageError, inspect_image, sha256_file
 from .layout import (
@@ -329,7 +330,7 @@ def _iter_strings(value: Any):
             yield from _iter_strings(item)
 
 
-def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
+def _check_theme(workspace: Workspace, issues: list[Issue], dark_used: bool = False) -> None:
     theme = workspace.theme
     colors = theme.get("colors", {})
     parsed: dict[str, tuple[int, int, int]] = {}
@@ -394,6 +395,40 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
                 issues.append(
                     Issue("error", "invalid-layout", f"theme layout.{key} 必须是{expected}，得到 {value!r}")
                 )
+    if dark_used:
+        for key in ("section_bg", "on_section"):
+            value = colors.get(key)
+            rgb = _parse_hex(value)
+            if rgb is None:
+                issues.append(
+                    Issue(
+                        "error",
+                        "invalid-color",
+                        f"dark section 需要 theme colors.{key} 为 #RRGGBB，得到 {value!r}",
+                    )
+                )
+            else:
+                parsed[key] = rgb
+        if "section_bg" in parsed and "on_section" in parsed:
+            ratio = contrast_ratio(parsed["on_section"], parsed["section_bg"])
+            if ratio < 4.5:
+                issues.append(
+                    Issue(
+                        "error",
+                        "low-contrast",
+                        f"colors.on_section 与 colors.section_bg 对比度 {ratio:.2f}:1，低于 4.5:1",
+                    )
+                )
+            if "accent" in parsed:
+                ratio = contrast_ratio(parsed["accent"], parsed["section_bg"])
+                if ratio < 3.0:
+                    issues.append(
+                        Issue(
+                            "error",
+                            "low-contrast",
+                            f"colors.accent 与 colors.section_bg 对比度 {ratio:.2f}:1，低于 3:1",
+                        )
+                    )
 
     fonts = theme.get("fonts", {})
     for key in ("heading", "body"):
@@ -401,6 +436,15 @@ def _check_theme(workspace: Workspace, issues: list[Issue]) -> None:
         if not isinstance(value, str) or not value.strip():
             issues.append(
                 Issue("error", "invalid-font", f"theme fonts.{key} 必须是非空字符串，得到 {value!r}")
+            )
+            continue
+        if not fontscan.font_available(value.strip()):
+            issues.append(
+                Issue(
+                    "warning",
+                    "font-missing",
+                    f"本机未检测到字体 fonts.{key}={value!r}，渲染与预览可能被系统替换",
+                )
             )
 
     sizes = theme.get("sizes", {})
@@ -1990,8 +2034,6 @@ def _check_rhythm(workspace: Workspace, slides: list[Slide], issues: list[Issue]
 
 def check_workspace(workspace: Workspace) -> list[Issue]:
     issues: list[Issue] = []
-    _check_theme(workspace, issues)
-    geometry = geometry_from_theme(workspace.theme)
 
     try:
         files = iter_slide_files(workspace)
@@ -2012,16 +2054,23 @@ def check_workspace(workspace: Workspace) -> list[Issue]:
             continue
         slides.append(slide)
 
+    _check_theme(workspace, issues, dark_used=any(slide.dark for slide in slides))
+    geometry = geometry_from_theme(workspace.theme)
+
+    visible = [slide for slide in slides if not slide.hidden]
     effective_max = workspace.config.max_slides
     if effective_max is None and workspace.config.duration_min:
         effective_max = math.ceil(float(workspace.config.duration_min) * 2)
-    if effective_max is not None and len(files) > int(effective_max):
+    if effective_max is not None and len(visible) > int(effective_max):
         reason = "max_slides" if workspace.config.max_slides is not None else "duration_min * 2"
+        hidden_note = ""
+        if len(slides) > len(visible):
+            hidden_note = f"（另有 {len(slides) - len(visible)} 页 hidden 不计入）"
         issues.append(
             Issue(
                 "error",
                 "too-many-slides",
-                f"共 {len(files)} 页，超过上限 {int(effective_max)}（来自 {reason}）",
+                f"有效 {len(visible)} 页，超过上限 {int(effective_max)}（来自 {reason}）{hidden_note}",
             )
         )
 
